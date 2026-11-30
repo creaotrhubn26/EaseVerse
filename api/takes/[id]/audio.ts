@@ -1,6 +1,7 @@
 import { soundRoomContext, soundRoomStorage } from '../../_lib/creatorhub-storage.js';
 import { requireAuth } from "../../_lib/auth.js";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { getLiveSession } from "../../_lib/sessions-db.js";
 import { getTakeWithAnalysis } from "../../_lib/takes-db.js";
 import { isB2Configured, presignDownload, takeObjectKey } from "../../_lib/b2-storage.js";
 
@@ -24,7 +25,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!take) return res.status(404).json({ error: "Take not found" });
       if (/^[a-f0-9-]{36}$/i.test(id)) {
         const userId = await requireAuth(req, res); if (!userId) return;
-        const context = await soundRoomContext(take.projectId, userId, true);
+        const projectId = take.projectId ?? (take.liveSessionId ? (await getLiveSession(take.liveSessionId))?.projectId : null);
+        const context = await soundRoomContext(projectId ?? null, userId, true);
         if (!context) return res.status(404).json({ error: 'Project not found' });
         const playback = await soundRoomStorage(`${id}/playback`, context);
         if (typeof playback.url !== 'string' || !playback.url.startsWith('https://')) return res.status(503).json({ error: 'Playback unavailable' });

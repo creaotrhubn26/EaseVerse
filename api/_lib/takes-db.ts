@@ -1,5 +1,6 @@
 import { Pool } from "pg";
 import crypto from "node:crypto";
+import { ensureLiveSessionsSchema } from "./sessions-db.js";
 
 let pool: Pool | null = null;
 let ensured = false;
@@ -99,12 +100,14 @@ async function ensureSchema(): Promise<void> {
       id TEXT PRIMARY KEY,
       comp_id TEXT NOT NULL REFERENCES comps(id) ON DELETE CASCADE,
       ordinal INTEGER NOT NULL,
-      take_id TEXT NOT NULL REFERENCES takes(id) ON DELETE CASCADE,
+      take_id TEXT NOT NULL,
       start_sec REAL NOT NULL,
       end_sec REAL NOT NULL,
       section_label TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    -- Preserve the edit decision when source media is deleted. The editor can then flag its missing segment.
+    ALTER TABLE comp_segments DROP CONSTRAINT IF EXISTS comp_segments_take_id_fkey;
     CREATE INDEX IF NOT EXISTS comp_segments_comp_idx ON comp_segments (comp_id, ordinal);
     CREATE INDEX IF NOT EXISTS comp_segments_take_idx ON comp_segments (take_id);
     ALTER TABLE comps ADD COLUMN IF NOT EXISTS exported_wav_url TEXT;
@@ -860,7 +863,34 @@ export async function createComp(args: {
   };
 }
 
-export async function listCompsForTrack(externalTrackId: string): Promise<CompRow[]> {
+export type CompSourceTake = Pick<TakeRow, "id" | "filename" | "durationSec" | "storageUrl">;
+
+export async function listCompSourceTakes(comp: CompRow, userId: string): Promise<CompSourceTake[]> {
+  const p = getPool();
+  if (!p || !comp.externalTrackId) return [];
+  await ensureSchema();
+  if (comp.projectId) await ensureLiveSessionsSchema();
+
+  const columns = 't.id, t.filename, t.duration_sec AS "durationSec", t.storage_url AS "storageUrl"';
+  const result = comp.projectId
+    ? await p.query<CompSourceTake>(
+        `SELECT ${columns} FROM takes t
+         LEFT JOIN live_sessions s ON s.id = t.live_session_id AND (t.project_id IS NULL OR s.project_id = t.project_id)
+         WHERE t.status = 'done' AND COALESCE(t.project_id, s.project_id) = $1
+           AND COALESCE(t.external_track_id, s.external_track_id) = $2
+           AND EXISTS (SELECT 1 FROM project_members WHERE project_id = $1 AND user_id = $3)
+         ORDER BY t.uploaded_at DESC`,
+        [comp.projectId, comp.externalTrackId, userId],
+      )
+    : await p.query<CompSourceTake>(
+        `SELECT ${columns} FROM takes t WHERE t.status = 'done' AND t.user_id = $1
+           AND t.external_track_id = $2 AND $1 = $3 ORDER BY t.uploaded_at DESC`,
+        [userId, comp.externalTrackId, comp.createdByUserId],
+      );
+  return result.rows;
+}
+
+export async function listCompsForTrack(externalTrackId: string, userId: string): Promise<CompRow[]> {
   const p = getPool();
   if (!p) return [];
   await ensureSchema();
@@ -877,8 +907,11 @@ export async function listCompsForTrack(externalTrackId: string): Promise<CompRo
     exported_filename: string | null;
     exported_delivered_at: string | null;
   }>(
-    `SELECT * FROM comps WHERE external_track_id = $1 ORDER BY created_at DESC`,
-    [externalTrackId],
+    `SELECT * FROM comps c WHERE external_track_id = $1
+       AND ((project_id IS NULL AND created_by_user_id = $2) OR EXISTS (
+         SELECT 1 FROM project_members m WHERE m.project_id = c.project_id AND m.user_id = $2
+       )) ORDER BY created_at DESC`,
+    [externalTrackId, userId],
   );
   return rows.map((r) => ({
     id: r.id,
@@ -966,40 +999,51 @@ export async function replaceCompSegments(args: {
   const p = getPool();
   if (!p) return [];
   await ensureSchema();
-  await p.query(`DELETE FROM comp_segments WHERE comp_id = $1`, [args.compId]);
-  const out: CompSegmentRow[] = [];
-  for (let i = 0; i < args.segments.length; i++) {
-    const seg = args.segments[i];
-    const id = `seg_${crypto.randomBytes(9).toString("base64url")}`;
-    const { rows } = await p.query<{
-      id: string;
-      comp_id: string;
-      ordinal: number;
-      take_id: string;
-      start_sec: number;
-      end_sec: number;
-      section_label: string | null;
-      created_at: string;
-    }>(
-      `INSERT INTO comp_segments (id, comp_id, ordinal, take_id, start_sec, end_sec, section_label)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-      [id, args.compId, i, seg.takeId, seg.startSec, seg.endSec, seg.sectionLabel ?? null],
-    );
-    if (rows[0]) {
-      out.push({
-        id: rows[0].id,
-        compId: rows[0].comp_id,
-        ordinal: rows[0].ordinal,
-        takeId: rows[0].take_id,
-        startSec: rows[0].start_sec,
-        endSec: rows[0].end_sec,
-        sectionLabel: rows[0].section_label,
-        createdAt: rows[0].created_at,
-      });
+  const client = await p.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT id FROM comps WHERE id = $1 FOR UPDATE", [args.compId]);
+    await client.query(`DELETE FROM comp_segments WHERE comp_id = $1`, [args.compId]);
+    const out: CompSegmentRow[] = [];
+    for (let i = 0; i < args.segments.length; i++) {
+      const seg = args.segments[i];
+      const id = `seg_${crypto.randomBytes(9).toString("base64url")}`;
+      const { rows } = await client.query<{
+        id: string;
+        comp_id: string;
+        ordinal: number;
+        take_id: string;
+        start_sec: number;
+        end_sec: number;
+        section_label: string | null;
+        created_at: string;
+      }>(
+        `INSERT INTO comp_segments (id, comp_id, ordinal, take_id, start_sec, end_sec, section_label)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+        [id, args.compId, i, seg.takeId, seg.startSec, seg.endSec, seg.sectionLabel ?? null],
+      );
+      if (rows[0]) {
+        out.push({
+          id: rows[0].id,
+          compId: rows[0].comp_id,
+          ordinal: rows[0].ordinal,
+          takeId: rows[0].take_id,
+          startSec: rows[0].start_sec,
+          endSec: rows[0].end_sec,
+          sectionLabel: rows[0].section_label,
+          createdAt: rows[0].created_at,
+        });
+      }
     }
+    await client.query(`UPDATE comps SET updated_at = NOW() WHERE id = $1`, [args.compId]);
+    await client.query("COMMIT");
+    return out;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
   }
-  await p.query(`UPDATE comps SET updated_at = NOW() WHERE id = $1`, [args.compId]);
-  return out;
 }
 
 export async function markCompExported(args: {

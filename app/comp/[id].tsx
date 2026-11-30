@@ -25,7 +25,7 @@ import {
 import {
   fetchTakeRanking,
   fetchTakeSections,
-  fetchTakes,
+  resolveCompSourceUrl,
   getComp,
   saveCompSegments,
   uploadCompExport,
@@ -33,10 +33,34 @@ import {
   type CompSegment,
   type DetectedSection,
   type TakeRanking,
-  type TakeRecord,
+  type CompSourceTake,
 } from "@/lib/takes-client";
 
 type Segment = { takeId: string; startSec: number; endSec: number; sectionLabel?: string };
+
+type CompWaveformProps = Omit<React.ComponentPropsWithoutRef<typeof TakeWaveform>, "audioUrl"> & {
+  take: CompSourceTake;
+  getToken: () => Promise<string | null>;
+};
+
+const CompWaveform = React.forwardRef<TakeWaveformHandle, CompWaveformProps>(function CompWaveform(
+  { take, getToken, ...props }, ref,
+) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setUrl(null);
+    setFailed(false);
+    void getToken().then(token => resolveCompSourceUrl(take, token)).then(
+      value => { if (active) setUrl(value); },
+      () => { if (active) setFailed(true); },
+    );
+    return () => { active = false; };
+  }, [take, getToken]);
+  if (failed) return <Text style={styles.error}>Waveform unavailable.</Text>;
+  return url ? <TakeWaveform ref={ref} audioUrl={url} {...props} /> : null;
+});
 
 export default function CompScreen() {
   if (!AUTH_CONFIGURED) return null;
@@ -51,7 +75,7 @@ function CompInner() {
   const [comp, setComp] = useState<CompRecord | null>(null);
   const [serverSegments, setServerSegments] = useState<CompSegment[]>([]);
   const [segments, setSegments] = useState<Segment[]>([]);
-  const [takes, setTakes] = useState<TakeRecord[]>([]);
+  const [takes, setTakes] = useState<CompSourceTake[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,24 +134,20 @@ function CompInner() {
   const [sendingToCompanion, setSendingToCompanion] = useState(false);
   const [companionStatus, setCompanionStatus] = useState<string | null>(null);
 
+  async function renderCurrentPlan() {
+    setError(null);
+    const token = await getToken();
+    // Refresh membership and private playback tickets for each render, including unsaved edits.
+    const data = await getComp(token, String(id));
+    return buildCompBuffer(segments, data.takes, take => resolveCompSourceUrl(take, token));
+  }
+
   async function handleSendToCompanion() {
     if (segments.length === 0 || !comp) return;
     setSendingToCompanion(true);
     setCompanionStatus(null);
     try {
-      const stitchSegments = segments
-        .map((s) => {
-          const take = takes.find((t) => t.id === s.takeId);
-          return {
-            takeId: s.takeId,
-            audioUrl: take?.storageUrl || "",
-            startSec: s.startSec,
-            endSec: s.endSec,
-          };
-        })
-        .filter((s) => s.audioUrl);
-      const buffer = await buildCompBuffer(stitchSegments);
-      if (!buffer) return;
+      const buffer = await renderCurrentPlan();
       const wav = bufferToWavBlob(buffer);
       const safeName = (comp.name || "comp").replace(/[^a-zA-Z0-9-_]+/g, "_").slice(0, 60);
       const filename = `${safeName}-comp.wav`;
@@ -147,19 +167,7 @@ function CompInner() {
     if (segments.length === 0 || !comp) return;
     setExporting(true);
     try {
-      const stitchSegments = segments
-        .map((s) => {
-          const take = takes.find((t) => t.id === s.takeId);
-          return {
-            takeId: s.takeId,
-            audioUrl: take?.storageUrl || "",
-            startSec: s.startSec,
-            endSec: s.endSec,
-          };
-        })
-        .filter((s) => s.audioUrl);
-      const buffer = await buildCompBuffer(stitchSegments);
-      if (!buffer) return;
+      const buffer = await renderCurrentPlan();
       const wav = bufferToWavBlob(buffer);
       const safeName = (comp.name || "comp").replace(/[^a-zA-Z0-9-_]+/g, "_").slice(0, 60);
       downloadWavBlob(wav, `${safeName}-comp.wav`);
@@ -180,17 +188,7 @@ function CompInner() {
     if (segments.length === 0) return;
     setPreviewBusy(true);
     try {
-      const stitchSegments = segments.map((s) => {
-        const take = takes.find((t) => t.id === s.takeId);
-        return {
-          takeId: s.takeId,
-          audioUrl: take?.storageUrl || "",
-          startSec: s.startSec,
-          endSec: s.endSec,
-        };
-      }).filter((s) => s.audioUrl);
-      const buffer = await buildCompBuffer(stitchSegments);
-      if (!buffer) return;
+      const buffer = await renderCurrentPlan();
       setPreviewDuration(bufferDurationSec(buffer));
       const handle = playBuffer(buffer);
       previewHandleRef.current = handle;
@@ -238,8 +236,7 @@ function CompInner() {
           sectionLabel: s.sectionLabel ?? undefined,
         })),
       );
-      const allTakes = await fetchTakes(token);
-      setTakes(allTakes.filter((t) => t.externalTrackId === data.comp.externalTrackId && t.status === "done"));
+      setTakes(data.takes);
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -252,7 +249,7 @@ function CompInner() {
     void reload();
   }, [reload]);
 
-  function addSegmentFromTake(take: TakeRecord) {
+  function addSegmentFromTake(take: CompSourceTake) {
     setSegments((prev) => [
       ...prev,
       {
@@ -292,7 +289,7 @@ function CompInner() {
     }
   }
 
-  function takeForId(id: string): TakeRecord | undefined {
+  function takeForId(id: string): CompSourceTake | undefined {
     return takes.find((t) => t.id === id);
   }
 
@@ -391,7 +388,7 @@ function CompInner() {
         </Pressable>
       </View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       {companionStatus ? <Text style={styles.companionStatus}>{companionStatus}</Text> : null}
 
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -473,11 +470,12 @@ function CompInner() {
           </View>
           {Platform.OS === "web" && take.storageUrl ? (
             <>
-              <TakeWaveform
+              <CompWaveform
                 ref={(node) => {
                   waveformRefs.current.set(take.id, node);
                 }}
-                audioUrl={take.storageUrl}
+                take={take}
+                getToken={getToken}
                 regions={segments
                   .filter((s) => s.takeId === take.id)
                   .map((s, i) => ({

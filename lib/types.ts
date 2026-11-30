@@ -56,6 +56,8 @@ export interface Session {
   duration: number;
   date: number;
   recordingUri?: string;
+  /** For web captures, session.id is the durable audio key. The blob URI is document-local. */
+  recordingStorage?: 'indexeddb';
   tags: string[];
   favorite: boolean;
   insights: SessionInsight;

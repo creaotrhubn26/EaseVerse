@@ -21,6 +21,7 @@ import WaveformTimeline from '@/components/WaveformTimeline';
 import Toast from '@/components/Toast';
 import { downloadBlob, trimAudioToWavBlob } from '@/lib/trim-audio';
 import { useApp } from '@/lib/AppContext';
+import { useSessionAudioUri } from '@/lib/useSessionAudioUri';
 import { goBackWithFallback } from '@/lib/navigation';
 import { usePronunciationCoach } from '@/lib/usePronunciationCoach';
 import { scaledIconSize, tierValue, useResponsiveLayout } from '@/lib/responsive';
@@ -172,10 +173,8 @@ export default function SessionReviewScreen() {
     coach.pronounce(word, undefined, session?.genre);
   };
 
-  const sessionAudioSource = useMemo(
-    () => (session?.recordingUri ? { uri: session.recordingUri } : null),
-    [session?.recordingUri]
-  );
+  const playbackUri = useSessionAudioUri(session?.id, session?.recordingUri, session?.recordingStorage === 'indexeddb', audioAttempt);
+  const sessionAudioSource = useMemo(() => playbackUri ? { uri: playbackUri } : null, [playbackUri]);
   const player = useAudioPlayer(sessionAudioSource);
   const playerStatus = useAudioPlayerStatus(player);
   const genreProfile = useMemo(() => session?.genre ? getGenreProfile(session.genre) : null, [session?.genre]);
@@ -469,11 +468,11 @@ export default function SessionReviewScreen() {
                 ]}
                 disabled={trimStartSec === null || trimEndSec === null || trimBusy}
                 onPress={async () => {
-                  if (!session?.recordingUri || trimStartSec === null || trimEndSec === null) return;
+                  if (!playbackUri || trimStartSec === null || trimEndSec === null) return;
                   setTrimError(null);
                   setTrimBusy(true);
                   try {
-                    const blob = await trimAudioToWavBlob(session.recordingUri, trimStartSec, trimEndSec);
+                    const blob = await trimAudioToWavBlob(playbackUri, trimStartSec, trimEndSec);
                     downloadBlob(blob, `easeverse-${session.id}-trim.wav`);
                   } catch (err) {
                     setTrimError((err as Error).message || 'Trim export failed');
@@ -516,7 +515,7 @@ export default function SessionReviewScreen() {
           />
         </View>
 
-        <View style={{paddingHorizontal:horizontalInset}}><PracticeAnalysisPanel session={session} language={settings.language} accentGoal={settings.accentGoal} onResult={patch=>updateSession(session.id,patch)}/></View>
+        <View style={{paddingHorizontal:horizontalInset}}><PracticeAnalysisPanel session={{ ...session, recordingUri: playbackUri }} language={settings.language} accentGoal={settings.accentGoal} onResult={patch=>updateSession(session.id,patch)}/></View>
 
         {genreProfile && (
           <View style={[styles.genreCoachSection, { paddingHorizontal: horizontalInset }]}>

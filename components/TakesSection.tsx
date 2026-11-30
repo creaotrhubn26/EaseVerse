@@ -651,9 +651,8 @@ function TakeRow({
                 try {
                   const token = await getToken();
                   const existing = await listComps(token, take.externalTrackId);
-                  const comp = existing[0]
-                    ? existing[0]
-                    : await createComp(token, {
+                  const comp = existing.find(candidate => candidate.projectId === take.projectId)
+                    ?? await createComp(token, {
                         name: `${take.externalTrackId} comp`,
                         externalTrackId: take.externalTrackId,
                         projectId: take.projectId || undefined,

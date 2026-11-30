@@ -40,6 +40,7 @@ import { CLOUD_PRACTICE_ANALYSIS_ENABLED } from '@/lib/release-features';
 import { ingestSessionLearningEvent } from '@/lib/learning-client';
 import { matchLyricTranscript } from '@/shared/lyric-match';
 import type { LyricLine, SignalQuality, Session, Song } from '@/lib/types';
+import { downloadBlob } from '@/lib/trim-audio';
 import { useResponsiveLayout } from '@/lib/responsive';
 
 const warmupIconSource =
@@ -96,6 +97,8 @@ export default function SingScreen() {
   const [showMicRationale, setShowMicRationale] = useState(false);
   const [showInlineEditor, setShowInlineEditor] = useState(false);
   const [showPreparation, setShowPreparation] = useState(false);
+  const [unsavedTake, setUnsavedTake] = useState<(Session & { recordingUri: string }) | null>(null);
+  const [recoveringTake, setRecoveringTake] = useState(false);
   const [recoveredDraft, setRecoveredDraft] = useState<Storage.DraftSession | null>(null);
 
   useEffect(() => {
@@ -521,17 +524,22 @@ export default function SingScreen() {
     // `useRecording` tracks duration in whole seconds, so `> 3` effectively
     // requires 4+ seconds. Treat 3 seconds as the minimum valid take length.
     if (elapsed >= 3 && result.uri) {
+      const sessionId = Storage.generateId();
+      const take = {
+        id: sessionId, songId: activeSong?.id, genre,
+        title: `${activeSong?.title || 'Recording'} - Take`, duration: elapsed, date: Date.now(),
+        recordingUri: result.uri, tags: ['practice', genreProfile.label.toLowerCase()],
+        favorite: false, lyrics: lyricsText,
+        insights: { textAccuracy: 0, pronunciationClarity: 0, timingConsistency: 'low' as const, topToFix: [], analysisAvailable: false },
+      };
+      let audioSaved = false;
       try {
         setIsAnalyzing(true);
         setAnalysisStatus(null);
-        const recordingUri = result.uri;
-        const sessionId = Storage.generateId();
-        // Save the actual take before any optional network analysis begins.
-        await Storage.saveSession({id:sessionId,songId:activeSong?.id,genre,
-          title:`${activeSong?.title || 'Recording'} - Take`,duration:elapsed,date:Date.now(),
-          recordingUri:recordingUri || undefined,tags:['practice',genreProfile.label.toLowerCase()],
-          favorite:false,lyrics:lyricsText,insights:{textAccuracy:0,pronunciationClarity:0,
-            timingConsistency:'low',topToFix:[],analysisAvailable:false}});
+        // Persist the original audio before optional analysis or navigation.
+        const audio = await Storage.saveRecordedSession(take);
+        const { recordingUri } = audio;
+        audioSaved = true;
         let resolvedAnalysis: Session['analysis'];
 
         let resolvedInsights: Session['insights'] | null = null;
@@ -573,17 +581,9 @@ export default function SingScreen() {
         if (!resolvedInsights.analysisAvailable) resolvedInsights.topToFix = [];
 
         const session: Session = {
-          id: sessionId,
-          songId: activeSong?.id,
-          genre,
-          title: `${activeSong?.title || 'Recording'} - Take`,
-          duration: elapsed,
-          date: Date.now(),
-          recordingUri: recordingUri || undefined,
-          tags: ['practice', genreProfile.label.toLowerCase()],
-          favorite: false,
+          ...take,
+          ...audio,
           insights: resolvedInsights,
-          lyrics: lyricsText,
           transcript: resolvedTranscript || undefined,
           analysis: resolvedAnalysis,
         };
@@ -600,7 +600,12 @@ export default function SingScreen() {
           router.push({ pathname: '/session/[id]', params: { id: session.id, fromRecording: '1' } });
         }
       } catch {
-        setToast({visible:true,message:'Could not save the session details. Your audio file is still on this device. Keep the app open and try again.'});
+        if (audioSaved) {
+          setToast({ visible: true, message: 'Your recording is saved in Sessions. Open it there to review it.' });
+        } else {
+          setUnsavedTake(take);
+          setToast({ visible: true, message: 'Could not save this take. Keep this screen open to recover it.' });
+        }
       } finally {
         setIsAnalyzing(false);
         setAnalysisStatus(null);
@@ -629,6 +634,10 @@ export default function SingScreen() {
   ]);
 
   const handleRecordPress = async () => {
+    if (unsavedTake) {
+      setToast({ visible: true, message: 'Save the previous take before recording again.' });
+      return;
+    }
     if (isAnalyzing) {
       return;
     }
@@ -744,6 +753,45 @@ export default function SingScreen() {
             ? 'Tap record to resume. To hear your take, tap Stop — it opens Session Review with playback.'
             : 'Tap record to start a take.';
 
+  const recoverTake = async (download: boolean) => {
+    if (!unsavedTake || recoveringTake) return;
+    setRecoveringTake(true);
+    try {
+      if (download) {
+        const response = await fetch(unsavedTake.recordingUri);
+        if (!response.ok) throw new Error('Could not read recording');
+        const blob = await response.blob();
+        const extension = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
+        downloadBlob(blob, `easeverse-${unsavedTake.id}.${extension}`);
+      } else {
+        const audio = await Storage.saveRecordedSession(unsavedTake);
+        addSession({ ...unsavedTake, ...audio });
+        router.push({ pathname: '/session/[id]', params: { id: unsavedTake.id } });
+      }
+      setUnsavedTake(null);
+      void Storage.clearDraftSession();
+    } catch {
+      setToast({ visible: true, message: 'This take is still open. Free up storage and try again.' });
+    } finally {
+      setRecoveringTake(false);
+    }
+  };
+
+  const takeRecovery = unsavedTake && (
+    <View style={styles.draftBanner}>
+      <View style={{ flex: 1 }}>
+        <Text accessibilityRole="alert" style={styles.draftBannerTitle}>Your take could not be saved</Text>
+        <Text style={styles.draftBannerSubtitle}>Keep this screen open until you have a copy.</Text>
+        <Pressable accessibilityRole="button" disabled={recoveringTake} onPress={() => void recoverTake(false)} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Text style={styles.draftBannerTitle}>Retry saving take</Text>
+        </Pressable>
+        {Platform.OS === 'web' && <Pressable accessibilityRole="button" disabled={recoveringTake} onPress={() => void recoverTake(true)} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Text style={styles.draftBannerTitle}>Download audio file</Text>
+        </Pressable>}
+      </View>
+    </View>
+  );
+
   const prepareVoiceMemo = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const now = Date.now();
@@ -801,7 +849,7 @@ export default function SingScreen() {
       <View style={[styles.container, { paddingTop: insets.top }]}>
         <SingStartScreen onCaptureIdea={prepareVoiceMemo} onChooseSong={() => setShowSongPicker(true)}
           onboarding={<>{personalSetup}{AUTH_CONFIGURED ? <StudioOnboardingChecklist /> : null}</>}
-          notices={<>{AUTH_CONFIGURED ? <WhatsNewBanner /> : null}{recoveredDraft ? (
+          notices={<>{takeRecovery}{AUTH_CONFIGURED ? <WhatsNewBanner /> : null}{recoveredDraft ? (
             <View style={styles.draftBanner}>
               <Ionicons name="time-outline" size={18} color={Colors.gradientMid} />
               <View style={{flex: 1}}><Text style={styles.draftBannerTitle}>Draft recovered</Text>
@@ -837,6 +885,7 @@ export default function SingScreen() {
       </View>
       <ScrollView style={styles.songScroll} contentContainerStyle={styles.songScrollContent}
         testID="sing-content" keyboardShouldPersistTaps="handled">
+      {takeRecovery}
       {recoveredDraft ? (
         <View style={styles.draftBanner}>
           <Ionicons name="time-outline" size={16} color={Colors.gradientStart} />

@@ -1,61 +1,59 @@
-// Web-only: stitch comp segments into a single playable AudioBuffer and
-// drive a single AudioBufferSourceNode. No server / ffmpeg needed.
+// Web Audio decodes every source at the context sample rate before stitching.
+type StitchSegment = { takeId: string; startSec: number; endSec: number };
+type SourceTake = { id: string; filename: string; storageUrl: string };
 
-export type StitchSegment = {
-  takeId: string;
-  audioUrl: string;
-  startSec: number;
-  endSec: number;
-};
-
-const bufferCache = new Map<string, AudioBuffer>();
-
-async function loadAudioBuffer(ctx: AudioContext, url: string): Promise<AudioBuffer> {
-  const cached = bufferCache.get(url);
-  if (cached) return cached;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`fetch ${url}: ${res.status}`);
-  const arrayBuffer = await res.arrayBuffer();
-  const decoded = await ctx.decodeAudioData(arrayBuffer);
-  bufferCache.set(url, decoded);
-  return decoded;
-}
-
-export async function buildCompBuffer(segments: StitchSegment[]): Promise<AudioBuffer | null> {
-  if (typeof window === "undefined" || segments.length === 0) return null;
+export async function buildCompBuffer<T extends SourceTake>(
+  segments: StitchSegment[],
+  takes: T[],
+  resolveUrl: (take: T) => Promise<string>,
+): Promise<AudioBuffer> {
+  if (!segments.length) throw new Error("Add a segment before rendering the comp.");
+  const byId = new Map(takes.map(take => [take.id, take]));
+  const plan = segments.map((segment, index) => {
+    const take = byId.get(segment.takeId);
+    if (!take?.storageUrl) throw new Error(`Audio for segment ${index + 1} is unavailable. Restore or replace its take.`);
+    if (!Number.isFinite(segment.startSec) || !Number.isFinite(segment.endSec)
+      || segment.startSec < 0 || segment.endSec <= segment.startSec) {
+      throw new Error(`Segment ${index + 1} has an invalid time range.`);
+    }
+    return { ...segment, take };
+  });
   const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
   try {
-    const sources = await Promise.all(
-      Array.from(new Set(segments.map((s) => s.audioUrl))).map(async (url) => {
-        return [url, await loadAudioBuffer(ctx, url)] as const;
-      }),
-    );
-    const buffersByUrl = new Map(sources);
-    const sampleRate = sources[0]?.[1].sampleRate ?? 48000;
-    const channels = Math.min(
-      2,
-      sources.reduce((max, [, b]) => Math.max(max, b.numberOfChannels), 1),
-    );
+    const sources = new Map<string, Promise<AudioBuffer>>();
+    for (const [index, { take }] of plan.entries()) {
+      if (!sources.has(take.id)) {
+        sources.set(take.id, (async () => {
+          try {
+            const response = await fetch(await resolveUrl(take));
+            if (!response.ok) throw new Error("Audio unavailable");
+            return await ctx.decodeAudioData(await response.arrayBuffer());
+          } catch {
+            throw new Error(`Could not load audio for segment ${index + 1} (${take.filename}). Try again or replace its take.`);
+          }
+        })());
+      }
+    }
+    const decoded = await Promise.all(plan.map(({ take }) => sources.get(take.id)!));
     let totalLength = 0;
-    const ranges = segments.map((s) => {
-      const buf = buffersByUrl.get(s.audioUrl);
-      if (!buf) return { offset: 0, length: 0, buffer: null };
-      const start = Math.max(0, Math.floor(s.startSec * buf.sampleRate));
-      const end = Math.min(buf.length, Math.floor(s.endSec * buf.sampleRate));
-      const length = Math.max(0, end - start);
+    const ranges = plan.map(({ startSec, endSec }, index) => {
+      const buffer = decoded[index];
+      const start = Math.round(startSec * ctx.sampleRate);
+      const end = Math.round(endSec * ctx.sampleRate);
+      if (end <= start || end > buffer.length) {
+        throw new Error(`Segment ${index + 1} does not fit its source audio. Adjust its time range.`);
+      }
       const offset = totalLength;
-      totalLength += length;
-      return { offset, length, buffer: buf, start };
+      totalLength += end - start;
+      return { buffer, start, end, offset };
     });
-    if (totalLength === 0) return null;
-    const output = ctx.createBuffer(channels, totalLength, sampleRate);
+    const channels = Math.min(2, decoded.reduce((max, b) => Math.max(max, b.numberOfChannels), 1));
+    const output = ctx.createBuffer(channels, totalLength, ctx.sampleRate);
     for (let c = 0; c < channels; c++) {
       const dest = output.getChannelData(c);
-      for (let i = 0; i < ranges.length; i++) {
-        const r = ranges[i];
-        if (!r.buffer || r.length === 0) continue;
-        const src = r.buffer.getChannelData(Math.min(c, r.buffer.numberOfChannels - 1));
-        for (let s = 0; s < r.length; s++) dest[r.offset + s] = src[(r.start ?? 0) + s];
+      for (const { buffer, start, end, offset } of ranges) {
+        const source = buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1));
+        dest.set(source.subarray(start, end), offset);
       }
     }
     return output;

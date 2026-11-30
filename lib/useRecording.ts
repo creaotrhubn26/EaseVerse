@@ -35,6 +35,7 @@ export function useRecording() {
   const elapsedMsRef = useRef(0);
   const takeIdRef=useRef<string|null>(null);
   const startInFlightRef=useRef(false);
+  const stopInFlightRef = useRef(false);
 
   const handleStatusUpdate = useCallback((status: RecordingStatus) => {
     if (status.isFinished && status.url) {
@@ -185,16 +186,13 @@ export function useRecording() {
   }, [hasPermission, requestPermission, startMetering, recorder]);
 
   const pause = useCallback(async () => {
-    if (!recordingActiveRef.current) return;
+    if (!recordingActiveRef.current || stopInFlightRef.current || startEpochMsRef.current === null) return;
     try {
-      if (startEpochMsRef.current !== null) {
-        elapsedMsRef.current = Date.now() - startEpochMsRef.current;
-        startEpochMsRef.current = null;
-      }
-
-      if (engineRef.current === 'expo' && Platform.OS !== 'web') {
+      if (engineRef.current === 'expo') {
         recorder.pause();
       }
+      elapsedMsRef.current = Date.now() - startEpochMsRef.current;
+      startEpochMsRef.current = null;
       setIsPaused(true);
       stopMetering();
       setAudioLevel(0);
@@ -205,15 +203,12 @@ export function useRecording() {
   }, [stopMetering, recorder]);
 
   const resume = useCallback(async () => {
-    if (!recordingActiveRef.current) return;
+    if (!recordingActiveRef.current || stopInFlightRef.current || startEpochMsRef.current !== null) return;
     try {
-      if (startEpochMsRef.current === null) {
-        startEpochMsRef.current = Date.now() - elapsedMsRef.current;
-      }
-
-      if (engineRef.current === 'expo' && Platform.OS !== 'web') {
+      if (engineRef.current === 'expo') {
         recorder.record();
       }
+      startEpochMsRef.current = Date.now() - elapsedMsRef.current;
       setIsPaused(false);
       startMetering();
     } catch (err) {
@@ -222,7 +217,6 @@ export function useRecording() {
     }
   }, [startMetering, recorder]);
 
-  const stopInFlightRef = useRef(false);
   const stop = useCallback(async (): Promise<{ uri: string | null; durationSeconds: number }> => {
     if(stopInFlightRef.current)return {uri:null,durationSeconds:0};
     stopMetering();

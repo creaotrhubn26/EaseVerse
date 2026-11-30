@@ -29,6 +29,7 @@ export default function SignInScreen() {
   const destination = (nextPath ?? '/') as Href;
   const insets = useSafeAreaInsets();
   const intro = useStudioIntro();
+  const introButton = useRef<View>(null);
   const { signIn, isLoaded, isSignedIn, isSigningIn } = useAuth();
   const starting = useRef(false);
   const [notice, setNotice] = useState('');
@@ -70,8 +71,9 @@ export default function SignInScreen() {
             <LogoHeader variant="hero" />
             <Pressable
               accessibilityRole="button"
+              ref={introButton}
               accessibilityLabel="Se introfilmen"
-              onPress={() => intro.replay(true, true)}
+              onPress={() => intro.replay(true, true, introButton)}
               style={s.replay}
             >
               <Ionicons name="play-circle-outline" size={19} color="#FFD0A5" />

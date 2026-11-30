@@ -14,7 +14,8 @@ const sources = {
   wide: require('@/assets/videos/studio-wide.mp4'),
   mobile: require('@/assets/videos/studio-mobile.mp4'),
 };
-const IntroContext = createContext({ replay: (_sound = true, _showFilm = false) => {}, reduced: false, recordingBusy: false, setRecordingBusy: (_busy: boolean) => {} });
+type ReplayOpener = React.RefObject<View | null>;
+const IntroContext = createContext({ replay: (_sound = true, _showFilm = false, _opener?: ReplayOpener) => {}, reduced: false, recordingBusy: false, setRecordingBusy: (_busy: boolean) => {} });
 export const useStudioIntro = () => useContext(IntroContext);
 
 export function StudioIntroProvider({ children }: { children: React.ReactNode }) {
@@ -36,7 +37,7 @@ export function StudioIntroProvider({ children }: { children: React.ReactNode })
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const skipRef = useRef<View>(null);
-  const returnFocus = useRef<HTMLElement | null>(null);
+  const returnFocus = useRef<ReplayOpener | null>(null);
 
   const stop = useCallback(() => {
     if (!active.current) return;
@@ -47,10 +48,6 @@ export function StudioIntroProvider({ children }: { children: React.ReactNode })
     if (launchTarget.current) {
       setFinishedLaunch(launchTarget.current);
       launchTarget.current = null;
-    }
-    if (Platform.OS === 'web') {
-      const target = returnFocus.current;
-      requestAnimationFrame(() => target?.isConnected && target.focus());
     }
   }, []);
   const fail = useCallback(() => {
@@ -67,7 +64,6 @@ export function StudioIntroProvider({ children }: { children: React.ReactNode })
   const play = useCallback((sound: boolean, explicit = true) => {
     setPlaybackError(false);
     requested.current = explicit;
-    if (!active.current && Platform.OS === 'web') returnFocus.current = document.activeElement as HTMLElement | null;
     active.current = true;
     clearTimeout(timer.current);
     setMode(sound ? 'sound' : 'silent');
@@ -81,8 +77,9 @@ export function StudioIntroProvider({ children }: { children: React.ReactNode })
       });
     }
   }, [fail]);
-  const replay = useCallback((sound = true, withFilm = false) => {
+  const replay = useCallback((sound = true, withFilm = false, opener?: ReplayOpener) => {
     if (recordingBusy) return;
+    if (Platform.OS === 'web' && !active.current && opener) returnFocus.current = opener;
     setShowFilm(withFilm);
     play(sound);
   }, [play, recordingBusy]);
@@ -129,7 +126,13 @@ export function StudioIntroProvider({ children }: { children: React.ReactNode })
   }, [stop]);
   useEffect(() => {
     if (reduced && !showFilm && mode === 'silent') stop();
-    if (mode === 'idle' || Platform.OS !== 'web') return;
+    if (Platform.OS !== 'web') return;
+    if (mode === 'idle') {
+      // Restore keyboard focus after React has removed inert from the studio.
+      returnFocus.current?.current?.focus();
+      returnFocus.current = null;
+      return;
+    }
     const focus = requestAnimationFrame(() => skipRef.current?.focus());
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') stop(); };
     const onHidden = () => { if (document.hidden) stop(); };

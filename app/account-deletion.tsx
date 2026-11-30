@@ -20,7 +20,7 @@ const sections = [
   {
     title: "Request permanent deletion",
     body:
-      "This page is the deletion pathway for EaseVerse and the shared CreatorHub account used by Workspace and Pro Tools Companion. You can submit a request from inside the app or from this public web page even after uninstalling EaseVerse.",
+      "This page is the deletion pathway for EaseVerse and the shared CreatorHub account used by CreatorHub Workspace and Sound Room. You can submit a request from inside the app or from this public web page even after uninstalling EaseVerse.",
   },
   {
     title: "What will be deleted",

@@ -20,15 +20,17 @@ const sections = {
 
 function ReplayButton() {
   const { replay, recordingBusy } = useStudioIntro();
+  const filmButton = React.useRef<View>(null);
+  const soundButton = React.useRef<View>(null);
   const { width } = useWindowDimensions();
   return <View style={s.replayControls}>
-    <Pressable accessibilityRole="button" accessibilityLabel="Se introen igjen uten lyd" disabled={recordingBusy}
-      onPress={() => replay(false, true)} style={[s.replay, recordingBusy && s.disabled]}>
+    <Pressable ref={filmButton} accessibilityRole="button" accessibilityLabel="Se introen igjen uten lyd" disabled={recordingBusy}
+      onPress={() => replay(false, true, filmButton)} style={[s.replay, recordingBusy && s.disabled]}>
       <Ionicons name="film-outline" color="#C9C3BE" size={17} />
       <Text style={s.replayText}>{width >= 800 ? 'Se introen igjen' : 'Introfilm'}</Text>
     </Pressable>
-    <Pressable accessibilityRole="button" accessibilityLabel="Spill introen med lyd" disabled={recordingBusy}
-    accessibilityState={{ disabled: recordingBusy }} onPress={() => replay(true)} style={[s.replay, recordingBusy && s.disabled]}>
+    <Pressable ref={soundButton} accessibilityRole="button" accessibilityLabel="Spill introen med lyd" disabled={recordingBusy}
+    accessibilityState={{ disabled: recordingBusy }} onPress={() => replay(true, false, soundButton)} style={[s.replay, recordingBusy && s.disabled]}>
     <Ionicons name="volume-medium-outline" color="#F2B18A" size={18} />
     {width >= 380 && <Text style={s.replayText}>{width >= 800 ? 'Hør introlyden' : 'Introlyd'}</Text>}
   </Pressable></View>;

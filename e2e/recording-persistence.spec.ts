@@ -1,9 +1,9 @@
+import { enterGuestStudio } from './helpers/launch';
 import { test, expect, type Page } from '@playwright/test';
 
 async function seedSong(page: Page, baseURL: string) {
   await page.goto(baseURL);
   await page.evaluate(() => {
-    localStorage.setItem('@easeverse/studio-intro-v2', '1');
     localStorage.setItem('@lyricflow_songs', JSON.stringify([{
       id: 'persistent-audio-song', title: 'Restart test', lyrics: 'Hold the tone',
       sections: [], genre: 'pop', createdAt: 1, updatedAt: 1,
@@ -11,6 +11,7 @@ async function seedSong(page: Page, baseURL: string) {
     localStorage.setItem('@lyricflow_settings', JSON.stringify({ cloudAnalysisEnabled: false, countIn: 0 }));
   });
   await page.reload();
+  await enterGuestStudio(page);
   await expect(page.getByTestId('record-button')).toBeVisible();
 }
 

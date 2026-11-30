@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -114,6 +114,7 @@ type Props = {
   bpm?: number;
   songs: Song[];
   songId?: string;
+  projectId?: string;
   saved: string;
   lastSaved: string;
   onTitle: (title: string) => void;
@@ -159,6 +160,7 @@ export default function LyricsManuscript(p: Props) {
     [pasted, setPasted] = useState(''),
     [index, setIndex] = useState(0);
   const fields = useRef<(TextInput | null)[]>([]);
+  const [focusPart, setFocusPart] = useState<number | null>(null);
   const { width } = useWindowDimensions();
   const parts = useMemo(() => manuscript(p.text), [p.text]);
   const active = Math.min(index, parts.length - 1);
@@ -171,23 +173,27 @@ export default function LyricsManuscript(p: Props) {
     setIndex(0);
     setTab('write');
   };
+  useEffect(() => {
+    if (focusPart === null || tab !== 'write' || dialog !== null) return;
+    const frame = requestAnimationFrame(() => {
+      const field = fields.current[focusPart];
+      field?.focus();
+      if (Platform.OS === 'web') (field as unknown as HTMLElement | null)?.scrollIntoView?.({ block: 'center' });
+      setFocusPart(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusPart, tab, dialog]);
   const jump = (i: number) => {
     setTab('write');
     setIndex(i);
-    requestAnimationFrame(() => {
-      const field = fields.current[i];
-      field?.focus();
-      if (Platform.OS === 'web')
-        (field as unknown as HTMLElement | null)?.scrollIntoView?.({ block: 'center' });
-    });
+    setFocusPart(i);
   };
   const add = (type: SongSection['type']) => {
     const prior = p.text.trimEnd();
     const next = prior ? (parts.length === 1 && !parts[0].header ? '[Verse]\n' + prior : prior) + '\n\n' : '';
     p.onText(next + '[' + headers[type] + ']\n');
     setDialog(null);
-    setTab('write');
-    setIndex(prior ? parts.length : 0);
+    jump(prior ? parts.length : 0);
   };
   const move = (i: number, d: number) => {
     const copy = parts.slice(),
@@ -430,7 +436,8 @@ export default function LyricsManuscript(p: Props) {
     <>
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        // React Native Web treats a programmatic scroll to a part as a drag and blurs its editor.
+        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         contentContainerStyle={[s.shell, { paddingHorizontal: width < 600 ? 14 : 26 }]}
       >
         {!focus && (
@@ -451,7 +458,7 @@ export default function LyricsManuscript(p: Props) {
               subtitle={[getGenreProfile(p.genre).label, p.bpm && p.bpm + ' BPM']
                 .filter(Boolean)
                 .join('  ·  ')}
-              image={cover}
+              image={cover} projectId={p.projectId}
             />
           </>
         )}
@@ -520,14 +527,15 @@ export default function LyricsManuscript(p: Props) {
         onSelect={selectSong}
         onNew={() => selectSong(null)}
       />
-      <Modal
-        visible={dialog !== null}
+      {dialog !== null && <Modal
+        visible
         transparent
         animationType="fade"
         onRequestClose={() => setDialog(null)}
         accessibilityViewIsModal
       >
         <View style={s.veil}>
+          <Pressable style={StyleSheet.absoluteFill} accessible={false} importantForAccessibility="no" onPress={() => setDialog(null)} />
           <ScrollView keyboardShouldPersistTaps="handled" style={s.dialog}>
             <Text accessibilityRole="header" style={s.h2}>
               {dialog === 'add' ? 'Legg til del' : 'Låtinnstillinger'}
@@ -564,7 +572,7 @@ export default function LyricsManuscript(p: Props) {
             <Action name="Ferdig" icon="close" onPress={() => setDialog(null)} />
           </ScrollView>
         </View>
-      </Modal>
+      </Modal>}
     </>
   );
 }

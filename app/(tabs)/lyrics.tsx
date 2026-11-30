@@ -279,7 +279,9 @@ export default function LyricsScreen() {
   const lastToastTimeRef = useRef(0);
   const findCursorRef = useRef(0);
   const editorRef = useRef<TextInput | null>(null);
+  const [editorJump, setEditorJump] = useState<{cursor: number} | null>(null);
   const openedSongId = useRef(activeSong?.id ?? null);
+  const ownSave = useRef<Song | null>(null);
   const findInputRef = useRef<TextInput | null>(null);
 
   const webBottomInset = Platform.OS === 'web' ? 34 : 0;
@@ -316,11 +318,38 @@ export default function LyricsScreen() {
     [editText, findQuery]
   );
   const sectionAnchors = useMemo(() => buildSectionAnchors(editText), [editText]);
+  // Keep the editable text and the arrangement in the same order, including drafts not yet autosaved.
+  const structureBlocks = useMemo(() => {
+    if (activeTab !== 'structure') return [];
+    const anchors = [...sectionAnchors];
+    if (!anchors.length) {
+      // Some legacy songs only have sections. Never restore sections a writer just cleared.
+      if (activeSong?.lyrics?.trim()) return [];
+      return (activeSong?.sections ?? []).map(section => ({
+        section, source: '[' + section.label + ']\n' + section.lines.join('\n'),
+      }));
+    }
+    if (editText.slice(0, anchors[0].cursor).trim()) {
+      anchors.unshift({ id: 'leading-verse', type: 'verse', label: 'Verse', cursor: 0 });
+    }
+    return anchors.map((anchor, index) => {
+      const next = anchors[index + 1];
+      const block = editText.slice(index === 0 ? 0 : anchor.cursor, next?.cursor);
+      const raw = next ? block.replace(/\n{1,2}$/, '') : block;
+      const lines = raw.split('\n');
+      const first = lines.findIndex(line => line.trim());
+      const explicit = first >= 0 && parseSectionHeader(lines[first]) !== null;
+      return {
+        section: { id: anchor.id, label: anchor.label, type: anchor.type, lines: explicit ? lines.slice(first + 1) : lines },
+        source: explicit ? raw : '[' + anchor.label + ']\n' + raw,
+      };
+    });
+  }, [activeTab, sectionAnchors, editText, activeSong?.lyrics, activeSong?.sections]);
   const sectionGoalHints = useMemo(() => buildSectionGoalHints(editText), [editText]);
   const draftDirty = useMemo(
     () =>
       editText !== (activeSong?.lyrics || '') ||
-      songTitle !== (activeSong?.title || '') ||
+      songTitle.trim() !== (activeSong?.title || '') ||
       writingNote !== (activeSong?.writingNote ?? '') ||
       selectedGenre !== (activeSong?.genre || 'pop') ||
       tempoBpmText !== (activeSong?.bpm ? String(activeSong.bpm) : ''),
@@ -425,6 +454,11 @@ export default function LyricsScreen() {
   React.useEffect(() => {
     const changedSong = openedSongId.current !== (activeSong?.id ?? null);
     openedSongId.current = activeSong?.id ?? null;
+    // A save can finish while the native keyboard already has newer input.
+    // Only hydrate fields from a song opened or changed outside this editor.
+    const savedHere = activeSong && ownSave.current === activeSong;
+    ownSave.current = null;
+    if (savedHere) return;
     setEditText(activeSong?.lyrics || '');
     setSongTitle(activeSong?.title || '');
     setWritingNote(activeSong?.writingNote ?? '');
@@ -438,13 +472,7 @@ export default function LyricsScreen() {
       findCursorRef.current = 0;
     }
   }, [
-    activeSong?.id,
-    activeSong?.lyrics,
-    activeSong?.title,
-    activeSong?.genre,
-    activeSong?.bpm,
-    activeSong?.updatedAt,
-    activeSong?.writingNote,
+    activeSong,
   ]);
 
   useEffect(() => {
@@ -724,6 +752,7 @@ export default function LyricsScreen() {
         sections,
         updatedAt: savedAt,
       };
+      ownSave.current = updated;
       updateSong(updated);
       setActiveSong(updated);
     } else {
@@ -738,10 +767,12 @@ export default function LyricsScreen() {
         createdAt: savedAt,
         updatedAt: savedAt,
       };
+      ownSave.current = newSong;
       addSong(newSong);
       setActiveSong(newSong);
     }
 
+    if (!songTitle.trim()) setSongTitle(current => current.trim() ? current : title);
     setSaveIndicatorState('saved');
     setLastSavedAt(savedAt);
 
@@ -805,6 +836,31 @@ export default function LyricsScreen() {
     []
   );
 
+  const focusWriteEditorAt = useCallback((cursor: number) => {
+    setEditorSelection({ start: cursor, end: cursor });
+    findCursorRef.current = cursor;
+    setActiveTab('write');
+    setEditorJump({ cursor });
+  }, []);
+
+  useEffect(() => {
+    if (!editorJump || activeTab !== 'write') return;
+    const frame = requestAnimationFrame(() => {
+      const input = editorRef.current;
+      if (!input) return;
+      const { cursor } = editorJump;
+      input.focus();
+      if (Platform.OS === 'web') {
+        const textarea = input as unknown as HTMLTextAreaElement;
+        textarea.setSelectionRange(cursor, cursor);
+      } else {
+        input.setSelection(cursor, cursor);
+      }
+      setEditorJump(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editorJump, activeTab]);
+
   const insertTextAtCursor = useCallback(
     (snippet: string) => {
       if (!snippet) {
@@ -823,14 +879,8 @@ export default function LyricsScreen() {
   );
 
   const jumpToLineFromWriter = useCallback(
-    (lineNumber: number) => {
-      const cursor = lineNumberToCursorIndex(editText, lineNumber);
-      setEditorSelection({ start: cursor, end: cursor });
-      findCursorRef.current = cursor;
-      setActiveTab('write');
-      editorRef.current?.focus();
-    },
-    [editText]
+    (lineNumber: number) => focusWriteEditorAt(lineNumberToCursorIndex(editText, lineNumber)),
+    [editText, focusWriteEditorAt]
   );
 
   const handleWriterExport = useCallback(
@@ -912,11 +962,13 @@ export default function LyricsScreen() {
           return;
         }
 
-        const popup = window.open('', '_blank', 'noopener,noreferrer,width=820,height=900');
+        const popup = window.open('about:blank', '_blank', 'width=820,height=900');
         if (!popup) {
           setToast({ visible: true, message: 'Popup blocked. Enable popups to print.', variant: 'error' });
           return;
         }
+        // Opening with noopener returns null even when the browser creates the window.
+        popup.opener = null;
         const html = `<!doctype html>
 <html>
 <head>
@@ -970,33 +1022,18 @@ export default function LyricsScreen() {
     [editText, editorSelection, updateEditorContent]
   );
 
-  const moveSectionUp = (idx: number) => {
-    if (!activeSong || idx === 0) return;
-    const sections = [...activeSong.sections];
-    [sections[idx - 1], sections[idx]] = [sections[idx], sections[idx - 1]];
-    const updated = { ...activeSong, sections, updatedAt: Date.now() };
-    updateSong(updated);
-    setActiveSong(updated);
-  };
-
-  const moveSectionDown = (idx: number) => {
-    if (!activeSong || idx >= activeSong.sections.length - 1) return;
-    const sections = [...activeSong.sections];
-    [sections[idx], sections[idx + 1]] = [sections[idx + 1], sections[idx]];
-    const updated = { ...activeSong, sections, updatedAt: Date.now() };
-    updateSong(updated);
-    setActiveSong(updated);
+  const moveSection = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= structureBlocks.length) return;
+    const blocks = [...structureBlocks];
+    [blocks[index], blocks[target]] = [blocks[target], blocks[index]];
+    setEditText(blocks.map(block => block.source).join('\n\n'));
+    setSaveIndicatorState('unsaved');
   };
 
   const jumpToSectionAnchor = useCallback(
-    (anchor: SectionAnchor) => {
-      const cursor = Math.max(0, Math.min(editText.length, anchor.cursor));
-      const nextSelection = { start: cursor, end: cursor };
-      setEditorSelection(nextSelection);
-      findCursorRef.current = cursor;
-      editorRef.current?.focus();
-    },
-    [editText.length]
+    (anchor: SectionAnchor) => focusWriteEditorAt(Math.min(editText.length, anchor.cursor)),
+    [editText.length, focusWriteEditorAt]
   );
 
   const indentSelection = useCallback(
@@ -1173,7 +1210,7 @@ export default function LyricsScreen() {
     }
 
     const pattern = new RegExp(escapeRegExp(query), 'gi');
-    const nextText = editText.replace(pattern, replaceQuery);
+    const nextText = editText.replace(pattern, () => replaceQuery);
     const nextMatches = buildFindMatches(nextText, query);
     if (nextMatches.length > 0) {
       const nextMatch = nextMatches[0];
@@ -1657,7 +1694,7 @@ export default function LyricsScreen() {
 
   return (
     <View style={styles.container}>
-      {!advanced ? <LyricsManuscript title={songTitle} text={editText} note={writingNote} genre={selectedGenre} bpm={activeSong?.bpm} songs={sortedSongs} songId={activeSong?.id}
+      {!advanced ? <LyricsManuscript title={songTitle} text={editText} note={writingNote} genre={selectedGenre} bpm={activeSong?.bpm} songs={sortedSongs} songId={activeSong?.id} projectId={activeSong?.soundRoomProjectId}
         saved={isBlankDraft ? 'Nytt utkast' : draftDirty ? 'Ulagrede endringer' : saveIndicatorState === 'error' ? 'Lagring feilet' : 'Lagret lokalt'} lastSaved={lastSavedLabel}
         onTitle={setSongTitle} onText={setEditText} onNote={setWritingNote} onGenre={setSelectedGenre} onSelect={handleSelectSongCard}
         onRehearse={() => {
@@ -2305,21 +2342,21 @@ export default function LyricsScreen() {
                     </View>
                   </View>
                   <View style={[styles.desktopMainCard, { minHeight: desktopEditorMinHeight }]}>
-                    {activeSong?.sections && activeSong.sections.length > 0 ? (
+                    {structureBlocks.length > 0 ? (
                       <ScrollView
                         style={styles.desktopMainScroll}
                         contentContainerStyle={styles.desktopMainScrollContent}
                         showsVerticalScrollIndicator={false}
                       >
-                        {activeSong.sections.map((section, idx) => (
+                        {structureBlocks.map(({section}, idx) => (
                           <SectionCard
                             key={section.id}
                             section={section}
                             index={idx}
-                            onMoveUp={() => moveSectionUp(idx)}
-                            onMoveDown={() => moveSectionDown(idx)}
+                            onMoveUp={() => moveSection(idx, -1)}
+                            onMoveDown={() => moveSection(idx, 1)}
                             isFirst={idx === 0}
-                            isLast={idx === activeSong.sections.length - 1}
+                            isLast={idx === structureBlocks.length - 1}
                           />
                         ))}
                       </ScrollView>
@@ -2409,16 +2446,16 @@ export default function LyricsScreen() {
               </View>
             ) : (
               <>
-                {activeSong?.sections && activeSong.sections.length > 0 ? (
-                  activeSong.sections.map((section, idx) => (
+                {structureBlocks.length > 0 ? (
+                  structureBlocks.map(({section}, idx) => (
                     <SectionCard
                       key={section.id}
                       section={section}
                       index={idx}
-                      onMoveUp={() => moveSectionUp(idx)}
-                      onMoveDown={() => moveSectionDown(idx)}
+                      onMoveUp={() => moveSection(idx, -1)}
+                      onMoveDown={() => moveSection(idx, 1)}
                       isFirst={idx === 0}
-                      isLast={idx === activeSong.sections.length - 1}
+                      isLast={idx === structureBlocks.length - 1}
                     />
                   ))
                 ) : (

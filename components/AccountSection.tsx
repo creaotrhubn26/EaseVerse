@@ -21,6 +21,7 @@ export function AccountSection({ children }: Props) {
     setError('');
     try {
       await signOut();
+      router.replace({ pathname: '/(auth)/sign-in', params: { launch: '1' } });
     } catch {
       setError('Kunne ikke logge ut. Prøv igjen.');
     } finally {

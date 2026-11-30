@@ -25,6 +25,7 @@ import {
   type ProjectRole,
 } from "@/lib/projects-client";
 import { getActiveSession, startSession } from "@/lib/sessions-client";
+import { ProjectCover } from "@/components/ProjectCover";
 import { StudioBookingsCard } from "@/components/StudioBookingsCard";
 import { ProToolsProjectSyncCard } from "@/components/ProToolsProjectSyncCard";
 import { UniversalAudioPlayer } from "@/components/UniversalAudioPlayer";
@@ -200,6 +201,7 @@ function ProjectDetailInner() {
         <Pressable onPress={() => router.back()} hitSlop={8}>
           <Ionicons name="chevron-back" size={22} color={Colors.textPrimary} />
         </Pressable>
+        <ProjectCover projectId={project.id === id ? project.id : undefined} style={{ width: 62, height: 62, borderRadius: 9 }} />
         <View style={{ flex: 1 }}>
           <Text style={styles.eyebrow}>Project</Text>
           <Text style={styles.title} numberOfLines={1}>{project.name}</Text>

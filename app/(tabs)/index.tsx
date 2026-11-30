@@ -40,7 +40,6 @@ import { StudioColumns, StudioHero } from '@/components/StudioSurface';
 import { useStudioIntro } from '@/components/StudioIntro';
 import { SingTransport } from '@/components/SingTransport';
 import { SingWarmup } from '@/components/SingWarmup';
-import { SingDemo } from '@/components/SingDemo';
 import { SingLyricsPanel } from '@/components/SingLyricsPanel';
 
 const missingTempoMessage = 'Your producer has not set a BPM for this song yet. Open the shared song from Sessions or contact your producer.';
@@ -51,7 +50,6 @@ export default function SingScreen() {
   const [markers, setMarkers] = useState<number[]>([]);
   const [takeSnapshot, setTakeSnapshot] = useState<{ song: Song; language: string; accentGoal: string } | null>(null);
   const [warmupPlaying, setWarmupPlaying] = useState(false);
-  const [demoOpen, setDemoOpen] = useState(false);
   const responsive = useResponsiveLayout();
   const { activeSong, songs, sessions, setActiveSong, addSession, addSong, settings, updateSettings, updateSong } =
     useApp();
@@ -137,9 +135,9 @@ export default function SingScreen() {
   const isRecording = recording.isRecording;
   const isPaused = recording.isPaused;
   useEffect(() => {
-    setRecordingBusy(preparingRecording || isRecording || countInRemaining !== null || warmupPlaying || demoOpen);
+    setRecordingBusy(preparingRecording || isRecording || countInRemaining !== null || warmupPlaying);
     return () => setRecordingBusy(false);
-  }, [setRecordingBusy, preparingRecording, isRecording, countInRemaining, warmupPlaying, demoOpen]);
+  }, [setRecordingBusy, preparingRecording, isRecording, countInRemaining, warmupPlaying]);
   const screenFocused = useIsFocused();
   const duration = recording.duration;
   const pitchReading = usePitchDetection(isRecording && !isPaused);
@@ -455,7 +453,7 @@ export default function SingScreen() {
     if (elapsed >= 3 && result.uri) {
       const sessionId = Storage.generateId();
       const take = {
-        id: sessionId, songId: studioSong?.id, genre, bpm: bpmValue ?? undefined,
+        id: sessionId, songId: studioSong?.id, soundRoomProjectId: studioSong?.soundRoomProjectId, genre, bpm: bpmValue ?? undefined,
         title: `${studioSong?.title || 'Recording'} - Take`, duration: elapsed, date: Date.now(),
         recordingUri: result.uri, tags: ['practice', genreProfile.label.toLowerCase()],
         favorite: false, lyrics: lyricsText, markers,
@@ -791,11 +789,10 @@ export default function SingScreen() {
   if (!studioSong && !isRecording && !isAnalyzing && countInRemaining === null) {
     return (
       <View style={styles.container}>
-        <SingStartScreen onDemo={() => setDemoOpen(true)} onCaptureIdea={prepareVoiceMemo} onChooseSong={() => setShowSongPicker(true)}
+        <SingStartScreen onCaptureIdea={prepareVoiceMemo} onChooseSong={() => setShowSongPicker(true)}
           onboarding={<>{personalSetup}{AUTH_CONFIGURED ? <StudioOnboardingChecklist /> : null}</>}
           notices={<>{takeRecovery}{AUTH_CONFIGURED ? <WhatsNewBanner /> : null}{draftNotice}</>}
         />
-        {demoOpen && <SingDemo onClose={() => setDemoOpen(false)}/>}
         <SongPickerModal visible={showSongPicker} songs={songs} onSelect={setActiveSong} onClose={() => setShowSongPicker(false)} />
       </View>
     );
@@ -829,10 +826,7 @@ export default function SingScreen() {
     <View style={styles.panelHeading}><Text accessibilityRole="header" style={styles.panelTitle}>Opptaksoppsett</Text>
       <Ionicons aria-hidden name="options-outline" size={20} color={Colors.textSecondary}/></View>
     <Text style={styles.field}>Lydkilde</Text>
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}><View style={styles.source}><Ionicons aria-hidden name="mic-outline" size={19} color={Colors.gradientMid}/><Text style={styles.label}>Mikrofon</Text></View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Prøv demolyd" disabled={locked} style={styles.heroAction}
-        onPress={() => { setMetronomePreview(false); stopMetronome(); setDemoOpen(true); }}>
-        <Ionicons aria-hidden name="musical-notes-outline" size={17} color={Colors.gradientMid}/><Text style={styles.link}>Prøv demolyd</Text></Pressable></View>
+    <View style={styles.source}><Ionicons aria-hidden name="mic-outline" size={19} color={Colors.gradientMid}/><Text style={styles.label}>Mikrofon</Text></View>
     <Text style={styles.detail}>{recording.hasPermission ? 'Mikrofonen er tilgjengelig.' : 'Gi mikrofontilgang når du starter det første opptaket.'}</Text>
     <View style={styles.setupLine}><Text style={styles.label}>Låttempo</Text>
       <Text style={styles.detail}>{bpmValue ? bpmValue + ' BPM' : 'Ikke angitt'}</Text></View>
@@ -879,7 +873,7 @@ export default function SingScreen() {
         <View style={styles.workspace}>
           {takeRecovery}
           {draftNotice}
-          <StudioHero title={studioSong?.title || 'Vokalidé'} eyebrow="Valgt låt"
+          <StudioHero projectId={studioSong?.soundRoomProjectId} title={studioSong?.title || 'Vokalidé'} eyebrow="Valgt låt"
             image={require('@/assets/images/studio-preparation-amber-v1.jpg')}>
             <View style={styles.songActions}>
               <Text style={styles.meta}>{genreProfile.label}{bpmValue ? ' · ' + bpmValue + ' BPM' : ''}</Text>
@@ -895,11 +889,10 @@ export default function SingScreen() {
             {isRecording && !isPaused && <PitchOverlay reading={pitchReading} vibrato={vibratoReading}/>}
             {!!coachHint && <CoachPill hint={coachHint} visible/>}
             {wide && transport}
-          </>} secondary={<>{recordingSetup}{!locked && !demoOpen && screenFocused && <SingWarmup onPlaying={setWarmupPlaying}/>}{prepare}</>}/>
+          </>} secondary={<>{recordingSetup}{!locked && screenFocused && <SingWarmup onPlaying={setWarmupPlaying}/>}{prepare}</>}/>
         </View>
       </ScrollView>
       {!wide && <View style={styles.dock}>{transport}</View>}
-      {demoOpen && screenFocused && <SingDemo onClose={() => setDemoOpen(false)}/>}
       <SongPickerModal
         visible={showSongPicker}
         songs={songs}

@@ -1,3 +1,4 @@
+import { enterGuestStudio } from './helpers/launch';
 import {test,expect} from '@playwright/test';
 
 // Isolated service fixtures with a real browser audio clock. No production data.
@@ -52,7 +53,7 @@ test('Sing metronome remains audible through count-in and recording and stops wh
     localStorage.setItem('@lyricflow_settings', JSON.stringify({countIn:4,metronomeEnabled:false,metronomeHaptics:false}));
     localStorage.setItem('@lyricflow_songs',JSON.stringify([{id:'metro-qa',title:'Metro QA',lyrics:'Hold the tone',sections:[],genre:'pop',bpm:120,createdAt:1,updatedAt:1}]));
   });
-  await page.goto('/');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
+  await page.goto('/');await enterGuestStudio(page);
   await page.getByRole('switch',{name:'Metronom',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>(window as any).__metronomeAudio[0]?.starts.length||0)).toBeGreaterThan(2);
   await page.getByTestId('record-button').click();
@@ -71,7 +72,7 @@ test('a song without BPM explains the missing tempo and stays on Sing', async ({
   await page.addInitScript(()=>{
     localStorage.setItem('@lyricflow_songs',JSON.stringify([{id:'no-tempo-qa',title:'No tempo QA',lyrics:'Hold the tone',sections:[],genre:'pop',createdAt:1,updatedAt:1}]));
   });
-  await page.goto('/');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
+  await page.goto('/');await enterGuestStudio(page);
   await page.getByRole('switch',{name:'Metronom',exact:true}).click();
   await expect(page.getByText('Your producer has not set a BPM for this song yet. Open the shared song from Sessions or contact your producer.',{exact:true})).toBeVisible();
   await expect(page.getByRole('tab',{name:'Sing tab',exact:true})).toHaveAttribute('aria-selected','true');
@@ -85,7 +86,7 @@ test('lyrics and Pocket show producer tempo without artist tempo editors or stor
     localStorage.setItem('@lyricflow_songs',JSON.stringify([{id:'producer-song',title:'Producer song',lyrics:'Hold the tone',sections:[],genre:'pop',bpm:92.5,createdAt:1,updatedAt:1}]));
     localStorage.setItem('@easeverse_easepocket_prefs',JSON.stringify({grid:'16th',beatsPerBar:4,lastBpmOverride:88}));
   });
-  await page.goto('/');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
+  await page.goto('/');await enterGuestStudio(page);
   await page.getByRole('tab',{name:'Lyrics tab',exact:true}).click();
   await expect(page.getByRole('heading', { name: 'Producer song', exact: true }).locator('..').getByText(/92\.5 BPM/)).toBeVisible();
   await expect(page.getByRole('textbox',{name:'Tempo in beats per minute',exact:true})).toHaveCount(0);

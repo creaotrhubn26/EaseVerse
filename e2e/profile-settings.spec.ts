@@ -67,7 +67,7 @@ test('Profile opens real help and account routes and explains the AAX handoff', 
   await expect(page).toHaveURL(/\/privacy$/);
   await page.goBack();
   await button(page, 'Logg inn med CreatorHub').click();
-  await expect(button(page, 'Continue with Google')).toBeVisible();
+  await expect(button(page, 'Fortsett med Google')).toBeVisible();
 });
 
 test('Long signed-in account stays readable, usage retries, sign-out retains local data', async ({ page }) => {
@@ -103,7 +103,7 @@ test('Long signed-in account stays readable, usage retries, sign-out retains loc
   await expect(page.getByRole('alert').filter({ hasText: 'Kunne ikke logge ut' })).toBeVisible();
   await expect(page.getByText(user.name, { exact: true })).toBeVisible();
   await button(page, 'Logg ut av CreatorHub').click();
-  await expect(page.getByText('Ikke tilkoblet', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fortsett uten innlogging', exact: true })).toBeVisible();
   expect(logoutCalls).toBe(2);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('@lyricflow_songs') || '[]')[0].title)).toBe('Private local draft');
   await expect(button(page, 'Bruk og administrasjon')).toHaveCount(0);

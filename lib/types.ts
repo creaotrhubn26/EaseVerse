@@ -30,6 +30,8 @@ export type GenreId = 'pop' | 'jazz' | 'rnb' | 'rock' | 'classical' | 'hiphop' |
 
 export interface Song {
   id: string;
+  soundRoomProjectId?: string;
+  soundRoomTrackId?: string;
   title: string;
   lyrics: string;
   sections: SongSection[];
@@ -51,6 +53,7 @@ export interface SessionInsight {
 
 export interface Session {
   id: string;
+  soundRoomProjectId?: string;
   songId?: string;
   genre?: GenreId;
   bpm?: number;

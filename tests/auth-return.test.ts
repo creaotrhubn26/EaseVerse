@@ -46,3 +46,8 @@ test('authentication resumes the same invitation without allowing another return
  assert.equal(safeCreatorHubAuthNextPath('/sound-room/invite/short'),null);
  assert.equal(safeCreatorHubAuthNextPath('https://attacker.example'+path),null);
 });
+
+test('studio entry resumes Sing or Lyrics and drops unrelated launch parameters', () => {
+  assert.equal(safeCreatorHubAuthNextPath('/'), '/');
+  assert.equal(safeCreatorHubAuthNextPath('/lyrics?launch=1'), '/lyrics');
+});

@@ -1,3 +1,4 @@
+import { enterGuestStudio } from './helpers/launch';
 import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -175,7 +176,7 @@ test.describe("UX audit", () => {
     await auditRoute(
       "/",
       async () => {
-        await page.getByRole("button", { name: "Skip intro" }).click();
+        await enterGuestStudio(page);
         await expect(page.getByRole("heading", { name: "En melodi i hodet?" })).toBeVisible();
       },
       "sing-home"
@@ -246,7 +247,8 @@ test.describe("UX audit", () => {
     );
 
     // Navigation audit (is it easy to move between core tabs from bottom navigation?)
-    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.goto('/');
+    await enterGuestStudio(page);
     await expect(page.getByRole('tab', { name: 'Sing tab', exact: true })).toBeVisible();
     const navLinks = await page.locator('a[href="/"], a[href="/lyrics"], a[href="/sessions"], a[href="/profile"]').all();
     if (navLinks.length < 4) {
@@ -403,7 +405,7 @@ test.describe("UX audit", () => {
 
     for (const size of sizes) {
       await page.setViewportSize({ width: size.width, height: size.height });
-      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await page.getByRole('tab', { name: 'Sing tab', exact: true }).click();
 
       const navBounds = await page.evaluate(() => {
         const links = Array.from(document.querySelectorAll('a[href="/"], a[href="/lyrics"], a[href="/sessions"], a[href="/profile"]'));

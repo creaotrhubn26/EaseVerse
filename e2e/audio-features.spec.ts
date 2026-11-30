@@ -1,3 +1,4 @@
+import { enterGuestStudio } from './helpers/launch';
 /**
  * E2E tests for audio recording and pronunciation features
  */
@@ -20,7 +21,7 @@ test.describe('Audio and Pronunciation Features', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
     // Wait for app to load
-    await page.getByRole('button', { name: 'Skip intro' }).click();
+    await enterGuestStudio(page);
   });
 
   test('Recording button is accessible and functional', async ({ page }) => {
@@ -167,8 +168,8 @@ test.describe('Audio and Pronunciation Features', () => {
   });
 
   test('Audio level metering works during recording', async ({ page }) => {
-    // Navigate to sing screen
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    // Return to Sing in the current app session.
+    await page.getByRole('tab', { name: 'Sing tab', exact: true }).click();
     await page.waitForTimeout(300);
     
     await page.getByRole('button', { name: 'Ta opp en vokalidé' }).click();
@@ -187,7 +188,6 @@ test.describe('Audio and Pronunciation Features', () => {
 
   test('Live transcription activates during recording', async ({ page }) => {
     // This test verifies the speech recognition integration
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(300);
     
     // Check permissions state
@@ -207,7 +207,6 @@ test.describe('Audio and Pronunciation Features', () => {
   });
 
   test('Recording respects minimum duration requirement', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(300);
     
     // Add some lyrics
@@ -301,7 +300,7 @@ test.describe('Audio permission handling', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(300);
 
-    await page.getByRole('button', { name: 'Skip intro' }).click();
+    await enterGuestStudio(page);
     await page.getByRole('button', { name: 'Ta opp en vokalidé' }).click();
     const recordButton = page.getByTestId('record-button');
     await expect(recordButton).toBeVisible({ timeout: 5_000 });

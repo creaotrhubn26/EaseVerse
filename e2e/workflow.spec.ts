@@ -84,7 +84,7 @@ test('E2E workflow: Lyrics -> Sync -> Sing -> Review -> Practice Loop', async ({
   });
 
   // Sing and create a session.
-  await page.goto('/');
+  await page.getByRole('tab', { name: 'Sing tab', exact: true }).click();
   await expect(page.getByRole('heading', { name: songTitle })).toBeVisible({ timeout: 10_000 });
 
   await page.setViewportSize({width:320,height:568});

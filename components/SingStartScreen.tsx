@@ -8,13 +8,12 @@ import { rememberStudioEntry } from '@/lib/studio-entry';
 
 type Props = {
   onCaptureIdea: () => void;
-  onDemo: () => void;
   onChooseSong: () => void;
   onboarding?: React.ReactNode;
   notices?: React.ReactNode;
 };
 
-export function SingStartScreen({ onCaptureIdea, onChooseSong, onDemo, onboarding, notices }: Props) {
+export function SingStartScreen({ onCaptureIdea, onChooseSong, onboarding, notices }: Props) {
   const [inviteOpen, setInviteOpen] = useState(false);
   const { width } = useWindowDimensions();
   const wide = width >= 760;
@@ -67,7 +66,6 @@ export function SingStartScreen({ onCaptureIdea, onChooseSong, onDemo, onboardin
         </View>
 
         <View style={[s.tools, wide && s.toolsWide]}>
-          <Action icon="headset-outline" title="Prøv Sing med demolyd" onPress={onDemo} />
           <Action icon="musical-notes-outline" title="Åpne en lagret låt" onPress={onChooseSong} />
           <Action icon="pulse-outline" title="Oppvarming" onPress={() => router.push('/warmup')} />
           <Action icon="leaf-outline" title="Finn fokus" onPress={() => router.push('/mindfulness')} />

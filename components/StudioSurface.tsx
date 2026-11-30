@@ -1,5 +1,6 @@
 import React, { type ReactNode } from 'react';
-import { Image, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
+import { ProjectCover } from './ProjectCover';
+import { StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 type HeroProps = {
@@ -7,17 +8,18 @@ type HeroProps = {
   eyebrow?: string;
   subtitle?: string;
   image?: ImageSourcePropType;
+  projectId?: string;
   imagePlacement?: 'cover' | 'right';
   children?: ReactNode;
 };
 
-export function StudioHero({ title, eyebrow, subtitle, image, imagePlacement, children }: HeroProps) {
+export function StudioHero({ title, eyebrow, subtitle, image, imagePlacement, projectId, children }: HeroProps) {
   const { width } = useWindowDimensions();
   const compact = width < 720;
   const right = imagePlacement === 'right' && !compact;
   return (
     <View style={[styles.hero, compact && styles.heroCompact]}>
-      {image && <Image source={image} resizeMode="cover" accessible={false} style={right ? styles.backdropRight : styles.backdrop} />}
+      <ProjectCover projectId={projectId} fallback={image} style={right ? styles.backdropRight : styles.backdrop} />
       <LinearGradient pointerEvents="none" colors={right
         ? ['#1b191a', '#1b191a', 'rgba(27,25,26,0.30)', 'rgba(27,25,26,0.04)']
         : ['rgba(12,13,17,0.97)', 'rgba(12,13,17,0.83)', 'rgba(12,13,17,0.12)']}

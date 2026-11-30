@@ -29,6 +29,10 @@ import { parseProducerNote, formatTimestamp } from "@/lib/parse-timestamps";
 import { useMetronome } from "@/lib/useMetronome";
 import { studioBpm, type StudioTempo } from "@/lib/tempo";
 import { useApp } from "@/lib/AppContext";
+import { ProjectCover } from "@/components/ProjectCover";
+import { parseSongSections } from "@/lib/lyrics-sections";
+import { generateId } from "@/lib/id";
+import type { Song } from "@/lib/types";
 import { currentPushEndpoint, subscribeToPush, unsubscribeFromPush } from "@/lib/push-client";
 import { castVote, clearVote, fetchVoteTally, type ConsensusVote } from "@/lib/takes-client";
 import { AUTH_CONFIGURED } from "@/lib/use-app-user";
@@ -90,7 +94,7 @@ const BOOTH_TIP_KEY = "@easeverse_booth_intro_dismissed_v1";
 
 export default function BoothScreen() {
   const insets = useSafeAreaInsets();
-  const { settings } = useApp();
+  const { settings, songs, isLoading: libraryLoading, addSong, setActiveSong } = useApp();
   const en = settings.language !== 'Norwegian';
   const t = (no: string, english: string) => en ? english : no;
   const { trackId, projectId, takeId } = useLocalSearchParams<{ trackId: string; projectId?: string; takeId?: string }>();
@@ -222,6 +226,25 @@ export default function BoothScreen() {
   const recordedAt = recordedDate && Number.isFinite(recordedDate.getTime())
     ? new Intl.DateTimeFormat(en ? 'en-GB' : 'nb-NO', {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(recordedDate)
     : null;
+  const currentRoom = data && data.trackId === trackId && (!projectId || data.projectId === projectId) ? data : null;
+  const openManuscript = () => {
+    if (!currentRoom?.projectId || libraryLoading) return;
+    let song = songs.find(item => item.soundRoomProjectId === currentRoom.projectId && item.soundRoomTrackId === currentRoom.trackId);
+    if (!song) {
+      const lyrics = currentRoom.lyrics?.lyrics || '';
+      const now = Date.now();
+      const draft: Song = {
+        id: generateId(), title: currentRoom.lyrics?.title || currentRoom.project?.name || 'Uten tittel',
+        soundRoomProjectId: currentRoom.projectId, soundRoomTrackId: currentRoom.trackId,
+        lyrics, sections: parseSongSections(lyrics), genre: 'pop', bpm: effectiveBpm ?? undefined,
+        createdAt: now, updatedAt: now,
+      };
+      addSong(draft);
+      song = draft;
+    }
+    setActiveSong(song);
+    router.push('/(tabs)/lyrics');
+  };
   const audioContextLabel = isReference ? t('Referansemiks', 'Reference mix')
     : activeAudio?.id === `memo-${selectedTake?.id}` ? t('Produsentens stemmenotat', 'Producer voice note')
     : t(`Valgt opptak ${takeIndex} av ${data?.takes.length ?? 0}`, `Selected take ${takeIndex} of ${data?.takes.length ?? 0}`) + (recordedAt ? ` · ${recordedAt}` : '');
@@ -258,6 +281,7 @@ export default function BoothScreen() {
       {Platform.OS === 'web' && typeof Notification !== 'undefined' ? <Pressable onPress={togglePush} disabled={pushBusy} style={styles.headerButton} accessibilityRole="button" accessibilityLabel={pushOn ? 'Disable push notifications' : 'Enable push notifications'}><Ionicons name={pushOn ? 'notifications' : 'notifications-outline'} size={20} color={Colors.textSecondary} /></Pressable> : null}
     </View>
     <View style={styles.sessionContext} accessibilityLabel={t('Nåværende studioøkt', 'Current studio session')}>
+      <ProjectCover projectId={currentRoom?.projectId} style={styles.sessionCover} />
       <Text style={styles.sessionEyebrow}>{t('DU ER I STUDIOØKTEN', 'CURRENT STUDIO SESSION')}</Text>
       <Text accessibilityRole="header" testID="booth-session-title" style={styles.sessionTitle}>{sessionTitle}</Text>
       {projectName && songTitle && projectName !== songTitle ? <Text testID="booth-session-song" style={styles.sessionSong}>{t('Sang', 'Song')}: {songTitle}</Text> : null}
@@ -288,6 +312,10 @@ export default function BoothScreen() {
         {panel!=='requests' && data?.recordingRequests?.some(r=>r.status==='open') ? <Pressable accessibilityRole="button" accessibilityLabel="Open recording requests" onPress={()=>{chooseAudio('reference');setPanel('requests');}} style={styles.hintRow}><Text style={styles.hintText}>Your producer has requested a new recording. Open requests →</Text></Pressable>:null}
         {clickError ? <Text accessibilityRole="alert" style={styles.error}>{clickError}</Text> : null}
         {panel === 'requests' ? data?.collaborationUnavailable ? <Text accessibilityRole="alert" style={styles.error}>Recording requests are temporarily unavailable. Your song and recordings are still available.</Text> : <RecordingRequests requests={data?.recordingRequests||[]} projectId={data?.projectId||''} refresh={()=>void load()} onPendingChange={setRequestPending}/> : panel === 'lyrics' ? <>
+          {currentRoom?.projectId ? <Pressable disabled={libraryLoading || requestPending} accessibilityRole="button" onPress={openManuscript} style={styles.hintRow}>
+            <Ionicons name="create-outline" size={18} color={Colors.gradientMid} />
+            <Text style={styles.hintText}>{t('Åpne i Lyrics', 'Open in Lyrics')}</Text>
+          </Pressable> : null}
           <View style={styles.lyricsCard}>
             {data?.lyrics?.lyrics ? data.lyrics.lyrics.split('\n').map((line, index) => <Text key={index} style={/^\[.+\]$/.test(line.trim()) ? styles.lyricSection : styles.lyricsText}>{line || ' '}</Text>) : <Text style={styles.empty}>Lyrics will appear here when they are shared with you.</Text>}
           </View>
@@ -593,7 +621,8 @@ const styles = StyleSheet.create({
 
   screen: { flex: 1, backgroundColor: Colors.background, paddingHorizontal: 16 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 },
-  sessionContext: { paddingBottom: 12, gap: 5 },
+  sessionContext: { paddingBottom: 12, gap: 5, overflow: 'hidden', borderRadius: 12 },
+  sessionCover: { position: 'absolute', top: 0, right: 0, height: '100%', width: '65%', opacity: 0.38 },
   sessionEyebrow: { color: Colors.gradientMid, fontFamily: 'Inter_600SemiBold', fontSize: 10, letterSpacing: 0.8 },
   sessionTitle: { color: Colors.textPrimary, fontFamily: 'Inter_700Bold', fontSize: 21, lineHeight: 27, flexShrink: 1 },
   sessionSong: { color: Colors.textSecondary, fontFamily: 'Inter_500Medium', fontSize: 13, lineHeight: 19 },

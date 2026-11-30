@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { enterGuestStudio } from './helpers/launch';
 
 for (const view of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
-  test(`studio intro plays the correct cut, replays with sound and remembers the visit at ${view.width}px`, async ({ page }) => {
+  test(`studio intro plays on successive launches and replays with sound at ${view.width}px`, async ({ page }) => {
     await page.setViewportSize(view);
     await page.goto('/');
     const skip = page.getByRole('button', { name: 'Skip intro' });
@@ -13,7 +14,13 @@ for (const view of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) 
     await page.getByRole('button', { name: 'Hør introlyden' }).click();
     await expect.poll(() => media.evaluate((v: HTMLVideoElement) => !v.muted && !v.paused && v.currentTime < 2)).toBe(true);
     await skip.click();
+    const guest = page.getByRole('button', { name: 'Fortsett uten innlogging' });
+    await guest.click();
     await page.reload();
+    await expect(skip).toBeVisible();
+    await expect.poll(() => media.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.3);
+    await skip.click();
+    await guest.click();
     const replay = page.getByRole('button', { name: 'Spill introen med lyd' });
     await expect(replay).toBeVisible();
     await expect(skip).toHaveCount(0);
@@ -27,6 +34,7 @@ for (const view of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) 
 test('reduced motion lands on the app and supports audio with a still logo', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Fortsett uten innlogging' }).click();
   const skip = page.getByRole('button', { name: 'Skip intro' });
   const replay = page.getByRole('button', { name: 'Spill introen med lyd' });
   await expect(replay).toBeVisible();
@@ -36,6 +44,9 @@ test('reduced motion lands on the app and supports audio with a still logo', asy
   await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => !v.muted && !v.paused)).toBe(true);
   await page.keyboard.press('Escape');
   await expect(replay).toBeFocused();
+  await page.getByRole('button', { name: 'Se introen igjen uten lyd' }).click();
+  await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.3);
+  await expect(page.getByText('Hopp over')).toBeVisible();
 });
 
 test('a direct Sound Room invitation opens without fetching either intro asset', async ({ page }) => {
@@ -49,10 +60,11 @@ test('a direct Sound Room invitation opens without fetching either intro asset',
 
 test('remembered Lyrics entry opens the editor and leaves a shared link on its own route', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Skip intro' }).click();
+  await enterGuestStudio(page);
   await page.getByRole('button', { name: 'Åpne Lyrics' }).click();
   await expect(page).toHaveURL(/\/lyrics$/);
   await page.goto('/');
+  await enterGuestStudio(page);
   await expect(page.getByRole('textbox', { name: 'Låttittel' })).toBeVisible();
   await expect(page).toHaveURL(/\/lyrics$/);
   await page.goto('/sessions');

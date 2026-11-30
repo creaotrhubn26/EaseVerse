@@ -1,3 +1,4 @@
+import { enterGuestStudio } from './helpers/launch';
 import { expect, test } from '@playwright/test';
 
 type RecordingProbe = {
@@ -29,7 +30,7 @@ test('pausing and resuming excludes both paused intervals from the saved audio',
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Skip intro', exact: true }).click();
+  await enterGuestStudio(page);
   await page.getByRole('button', { name: 'Ta opp en vokalidé' }).click();
   await page.getByTestId('record-button').click();
   const pause = page.getByRole('button', { name: 'Sett opptak på pause', exact: true });

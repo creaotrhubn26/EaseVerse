@@ -1,3 +1,4 @@
+import { enterGuestStudio } from './helpers/launch';
 import {test,expect} from '@playwright/test';
 const actor={id:'qa-artist-a',name:'QA Artist A',email:'artist-a@example.invalid'};
 for(const fixture of [
@@ -54,7 +55,7 @@ test('successive takes open their own saved audio and send that same audio for a
   }
   return route.fulfill({status:401,json:{error:'No session in isolated fixture'}});
  });
- await page.goto('/');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
+ await page.goto('/');await enterGuestStudio(page);
  for(const duration of [3600,5600]){
   await page.getByTestId('record-button').click();await expect(page.getByTestId('stop-button')).toBeEnabled();
   await page.waitForTimeout(duration);await page.getByTestId('stop-button').click();

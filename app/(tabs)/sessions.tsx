@@ -75,7 +75,7 @@ function Action({
   );
 }
 export default function SessionsScreen() {
-  const { sessions, toggleFavorite, removeSession, isLoading } = useApp();
+  const { sessions, songs, toggleFavorite, removeSession, isLoading } = useApp();
   const { width } = useWindowDimensions();
   const scroll = useRef<ScrollView>(null);
   const [query, setQuery] = useState(''),
@@ -332,7 +332,7 @@ export default function SessionsScreen() {
             title={selected?.title ?? 'Sessions'}
             eyebrow={selected ? 'Valgt opptak' : 'Opptaksbibliotek'}
             subtitle={selected ? metadata(selected) : undefined}
-            image={cover}
+            image={cover} projectId={selected?.soundRoomProjectId ?? songs.find(song => song.id === selected?.songId)?.soundRoomProjectId}
           />
           {selected && (
             <SessionLibraryPlayer

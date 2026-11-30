@@ -20,6 +20,7 @@ export default function AuthCallbackScreen() {
   }>();
   const { completeSignIn, isLoaded } = useAuth();
   const [error, setError] = useState<string | null>(null);
+  const retryNext = safeCreatorHubAuthNextPath(valueOf(params.next));
 
   useEffect(() => {
     const native = valueOf(params.native) === "1";
@@ -40,11 +41,11 @@ export default function AuthCallbackScreen() {
 
     if (!isLoaded) return;
     if (status === "error") {
-      setError(message ?? "CreatorHub login failed.");
+      setError(message ?? "CreatorHub kunne ikke fullføre innloggingen.");
       return;
     }
     if (!transferId) {
-      setError("CreatorHub login callback was incomplete.");
+      setError("Innloggingen mangler en bekreftelse fra CreatorHub. Prøv igjen.");
       return;
     }
 
@@ -54,7 +55,7 @@ export default function AuthCallbackScreen() {
         if (!cancelled) router.replace((next || "/(tabs)") as never);
       })
       .catch((reason) => {
-        if (!cancelled) setError(reason instanceof Error ? reason.message : "Login failed.");
+        if (!cancelled) setError(reason instanceof Error ? reason.message : "Innloggingen mislyktes.");
       });
     return () => {
       cancelled = true;
@@ -66,16 +67,19 @@ export default function AuthCallbackScreen() {
       {error ? (
         <>
           <Ionicons name="alert-circle-outline" size={36} color={Colors.dangerUnderline} />
-          <Text style={styles.title}>Could not sign in</Text>
+          <Text style={styles.title}>Kunne ikke logge inn</Text>
           <Text style={styles.message}>{error}</Text>
-          <Pressable onPress={() => router.replace("/(auth)/sign-in")} style={styles.button}>
-            <Text style={styles.buttonText}>Try again</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Prøv igjen" onPress={() => router.replace({
+            pathname: '/(auth)/sign-in',
+            params: retryNext ? { next: retryNext, ...((retryNext === '/' || retryNext === '/lyrics') ? { launch: '1' } : {}) } : {},
+          })} style={styles.button}>
+            <Text style={styles.buttonText}>Prøv igjen</Text>
           </Pressable>
         </>
       ) : (
         <>
           <ActivityIndicator color={Colors.gradientMid} />
-          <Text style={styles.title}>Completing CreatorHub login…</Text>
+          <Text style={styles.title}>Fullfører innlogging hos CreatorHub …</Text>
         </>
       )}
     </View>

@@ -146,7 +146,6 @@ export default function SongPickerModal({ visible, songs, activeSongId, onSelect
             numColumns={listColumns}
             columnWrapperStyle={listColumns > 1 ? styles.columnWrap : undefined}
             keyExtractor={item => item.id}
-            scrollEnabled={visibleSongs.length > 4}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.listContent}

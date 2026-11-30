@@ -2,25 +2,52 @@ import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
-import { AUTH_CONFIGURED, useAppUser } from "@/lib/use-app-user";
+import { useAppUser } from "@/lib/use-app-user";
+import { useAuth } from "@/lib/creatorhub-auth";
+import { useIsFocused } from "@react-navigation/native";
+import { Redirect, useGlobalSearchParams, usePathname } from "expo-router";
+import { safeCreatorHubAuthNextPath } from "@/lib/auth-return";
+import SignInScreen from "@/app/(auth)/sign-in";
 import { PendingApprovalGate } from "./PendingApprovalGate";
 
 type Props = { children: React.ReactNode };
 
 export function AppGate({ children }: Props) {
-  if (!AUTH_CONFIGURED) return <>{children}</>;
-  return <AppGateInner>{children}</AppGateInner>;
+  const account = useAppUser();
+  return <StudioScreen account={account}>{children}</StudioScreen>;
 }
 
-function AppGateInner({ children }: Props) {
-  const { user, loading, error, reload } = useAppUser();
+export function canEnterStudio(user: ReturnType<typeof useAppUser>['user']) {
+  return !!user && user.status !== 'banned' &&
+    (user.status === 'admin' || user.studioAccess?.canProduce === true || !!user.studioAccess?.projectIds.length);
+}
 
-  if (loading) {
+export function StudioScreen({ children, account, screenPath }: Props & { account: ReturnType<typeof useAppUser>; screenPath?: string }) {
+  const auth = useAuth();
+  const { user, loading, error, reload } = account;
+  const focused = useIsFocused();
+  const currentPath = usePathname();
+  const path = screenPath ?? currentPath;
+  const params = useGlobalSearchParams<{ projectId?: string; takeId?: string }>();
+
+  if (loading || !auth.isLoaded) {
     return (
       <View style={styles.loadingScreen}>
         <ActivityIndicator color={Colors.textTertiary} />
       </View>
     );
+  }
+
+  if (!auth.isSignedIn) {
+    if (!focused) return null;
+    // At the normal entry the intro finishes before navigating to sign-in.
+    if (path === '/') return <SignInScreen />;
+    const query = new URLSearchParams();
+    if (typeof params.projectId === 'string') query.set('projectId', params.projectId);
+    if (typeof params.takeId === 'string') query.set('takeId', params.takeId);
+    const search = query.toString();
+    const next = safeCreatorHubAuthNextPath(path + (search ? '?' + search : '')) ?? '/';
+    return <Redirect href={{ pathname: '/(auth)/sign-in', params: { next } }} />;
   }
 
   if (error) return <View style={styles.loadingScreen}>
@@ -31,15 +58,14 @@ function AppGateInner({ children }: Props) {
     </Pressable>
   </View>;
 
-  if (!user) {
-    // Not signed in or app_users row missing — let downstream UI handle (sign-in CTA).
-    return <>{children}</>;
+  if (!user || user.userId !== auth.user?.id) {
+    return <View style={styles.loadingScreen}><ActivityIndicator color={Colors.textTertiary} /></View>;
   }
 
-  if (user.status === "banned" || (user.status === "pending" && !user.studioAccess?.projectIds.length)) {
+  if (!canEnterStudio(user)) {
     return (
       <PendingApprovalGate
-        status={user.status}
+        status={user.status === 'banned' ? 'banned' : 'pending'}
         email={user.email}
         onRefresh={() => {
           void reload();

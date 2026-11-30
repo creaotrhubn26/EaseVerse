@@ -1,7 +1,9 @@
+import { mockStudioAccess } from './helpers/launch';
 import {test,expect} from '@playwright/test';
 for(const width of [320,390,768])test(`review labels keep complete words at ${width}px`,async({page})=>{
  await page.setViewportSize({width,height:900});
- await page.route('**/api/**',route=>route.fulfill({status:401,json:{error:'Isolated local review fixture'}}));
+ await page.route('**/api/**',route=>route.fulfill({status: 404, json: { error: 'Route not in this fixture' }}));
+ await mockStudioAccess(page);
  await page.addInitScript(()=>localStorage.setItem('@lyricflow_sessions',JSON.stringify([{id:'qa-wrap',title:'Evening light — a long rehearsal title',date:1,duration:12,lyrics:'Hold the tone',genre:'pop',tags:[],favorite:false,insights:{analysisAvailable:false,textAccuracy:0,pronunciationClarity:0,timingConsistency:'low',topToFix:[]}}])));
  await page.goto('/session/qa-wrap');
  for(const [key,label,value] of [['lyric-match','Lyric match','Not analysed'],['pronunciation','Pronunciation','Not measured'],['timing','Timing','Not measured']]){

@@ -21,6 +21,7 @@ export function AccountSection({ children }: Props) {
     setError('');
     try {
       await signOut();
+      router.replace({ pathname: '/(auth)/sign-in', params: { launch: '1' } });
     } catch {
       setError('Kunne ikke logge ut. Prøv igjen.');
     } finally {
@@ -55,7 +56,6 @@ export function AccountSection({ children }: Props) {
         <Text style={s.signInText}>Logg inn med CreatorHub</Text><Feather name="arrow-up-right" color="#ffc49b" size={16} />
       </Pressable>}
       <View style={s.list}>
-        <StudioLink icon="link-2" label="Invitert av en produsent?" onPress={() => router.push('/(auth)/sign-up')} />
         <StudioLink icon="layers" label="Studioprosjekter" onPress={() => router.push('/projects')} />
         {children}
       </View>
@@ -63,7 +63,7 @@ export function AccountSection({ children }: Props) {
   );
 }
 
-function StudioLink({ icon, label, onPress }: { icon: 'link-2' | 'layers'; label: string; onPress: () => void }) {
+function StudioLink({ icon, label, onPress }: { icon: 'layers'; label: string; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.row, pressed && s.pressed]}>
     <Feather name={icon} size={16} color={Colors.textSecondary} /><Text style={s.linkText}>{label}</Text>
     <Feather name="chevron-right" size={15} color={Colors.textTertiary} />

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mockStudioAccess } from './helpers/launch';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
@@ -14,7 +15,8 @@ async function openProfile(page: Page) {
 for (const width of [320, 390, 768, 1440]) {
   test(`Profile controls persist and remain readable at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.route('**/api/**', route => route.fulfill({ status: 401, json: { error: 'Missing session' } }));
+    await page.route('**/api/**', route => route.fulfill({ status: 404, json: { error: 'Outside the profile fixture' } }));
+    await mockStudioAccess(page, { role: 'artist' });
     await openProfile(page);
     await button(page, 'Øvingsspråk: Engelsk').click();
     await expect(radio(page, 'Engelsk')).toBeChecked();
@@ -55,7 +57,8 @@ for (const width of [320, 390, 768, 1440]) {
 }
 
 test('Profile opens real help and account routes and explains the AAX handoff', async ({ page }) => {
-  await page.route('**/api/**', route => route.fulfill({ status: 401, json: { error: 'Missing session' } }));
+  await page.route('**/api/**', route => route.fulfill({ status: 404, json: { error: 'Outside the profile fixture' } }));
+  await mockStudioAccess(page, { role: 'artist' });
   await openProfile(page);
   await button(page, 'Pro Tools').click();
   await expect(page.getByText(/CreatorHub Review Console \(AAX\) i Pro Tools/)).toBeVisible();
@@ -66,8 +69,8 @@ test('Profile opens real help and account routes and explains the AAX handoff', 
   await button(page, 'Personvern: Les').click();
   await expect(page).toHaveURL(/\/privacy$/);
   await page.goBack();
-  await button(page, 'Logg inn med CreatorHub').click();
-  await expect(button(page, 'Continue with Google')).toBeVisible();
+  await button(page, 'Studioprosjekter').click();
+  await expect(page).toHaveURL(/\/projects$/);
 });
 
 test('Long signed-in account stays readable, usage retries, sign-out retains local data', async ({ page }) => {
@@ -82,7 +85,7 @@ test('Long signed-in account stays readable, usage retries, sign-out retains loc
       signedIn = false;
       return route.fulfill({ json: { ok: true } });
     }
-    if (path === '/api/users/me') return route.fulfill({ json: { userId: user.id, status: 'approved' } });
+    if (path === '/api/users/me') return route.fulfill({ json: { userId: user.id, status: 'approved', studioAccess: { canProduce: false, projectIds: ['profile-project'] } } });
     if (path === '/api/usage') return route.fulfill(++usageCalls === 1 ? { status: 503, json: { error: 'Not available' } } : { json: { day: null, week: null, month: null } });
     return route.fulfill({ status: 404, json: { error: 'Not part of this fixture' } });
   });
@@ -103,19 +106,19 @@ test('Long signed-in account stays readable, usage retries, sign-out retains loc
   await expect(page.getByRole('alert').filter({ hasText: 'Kunne ikke logge ut' })).toBeVisible();
   await expect(page.getByText(user.name, { exact: true })).toBeVisible();
   await button(page, 'Logg ut av CreatorHub').click();
-  await expect(page.getByText('Ikke tilkoblet', { exact: true })).toBeVisible();
+  await expect(button(page, 'Fortsett med Google')).toBeVisible();
+  await expect(button(page, 'Fortsett uten innlogging')).toHaveCount(0);
   expect(logoutCalls).toBe(2);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('@lyricflow_songs') || '[]')[0].title)).toBe('Private local draft');
   await expect(button(page, 'Bruk og administrasjon')).toHaveCount(0);
 });
 
-test('Artist onboarding opens the personal invitation flow and returns to Profile', async ({ page }) => {
+test('legacy sign-up opens the same sign-in and preserves a personal invitation', async ({ page }) => {
   await page.route('**/api/**', route => route.fulfill({ status: 401, json: { error: 'Missing session' } }));
-  await openProfile(page);
-  await button(page, 'Invitert av en produsent?').click();
-  await expect(page.getByText('Your invitation starts with your producer', { exact: true })).toBeVisible();
-  await expect(page.getByText('1. Open your personal invitation email.', { exact: true })).toBeVisible();
-  await expect(button(page, 'Open CreatorHub Workspace')).toHaveCount(0);
-  await button(page, 'Back to Profile').click();
-  await expect(page.getByRole('heading', { name: 'Min profil', exact: true })).toBeVisible();
+  const next = '/sound-room/invite/inv_0123456789abcdef0123456789abcdef';
+  await page.goto('/sign-up?' + new URLSearchParams({ next }));
+  await expect(page).toHaveURL(url => url.pathname === '/sign-in' && url.searchParams.get('next') === next);
+  await expect(page.getByRole('heading', { name: 'Logg inn i EaseVerse', exact: true })).toBeVisible();
+  await expect(button(page, 'Fortsett med Google')).toBeEnabled();
+  await expect(page.getByRole('button', { name: /Tilbake|Fortsett uten innlogging|Registrer/ })).toHaveCount(0);
 });

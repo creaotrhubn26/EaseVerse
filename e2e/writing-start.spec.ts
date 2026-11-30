@@ -1,11 +1,13 @@
+import { mockStudioAccess } from './helpers/launch';
 import { test, expect } from '@playwright/test';
 
 for (const width of [320, 390, 768, 1440]) {
   test(`writing workspace preserves drafts and fits ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.route('**/api/**', (route) =>
-      route.fulfill({ status: 401, json: { error: 'Missing CreatorHub session' } })
+      route.fulfill({ status: 404, json: { error: 'Route not in this fixture' } })
     );
+    await mockStudioAccess(page);
     await page.goto('/lyrics');
     const tab = (name: string) => page.getByRole('tab', { name, exact: true });
     const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -59,8 +61,9 @@ for (const width of [320, 390, 768, 1440]) {
 
 test('imports Norwegian section headers and keeps notes attached to the right song', async ({ page }) => {
   await page.route('**/api/**', (route) =>
-    route.fulfill({ status: 401, json: { error: 'Missing CreatorHub session' } })
+    route.fulfill({ status: 404, json: { error: 'Route not in this fixture' } })
   );
+  await mockStudioAccess(page);
   await page.addInitScript(() => {
     if (!localStorage.getItem('@lyricflow_songs'))
       localStorage.setItem(
@@ -106,7 +109,8 @@ test('imports Norwegian section headers and keeps notes attached to the right so
 });
 
 test('a first untitled paste survives rehearsal, reload and a later rename', async ({ page }) => {
-  await page.route('**/api/**', (route) => route.fulfill({ status: 401, json: { error: 'Local test' } }));
+  await page.route('**/api/**', (route) => route.fulfill({ status: 404, json: { error: 'Route not in this fixture' } }));
+  await mockStudioAccess(page);
   await page.goto('/lyrics');
   const words = 'Fang første linje\nFør den forsvinner';
   const editor = page.getByRole('textbox', { name: 'Sangtekst, Vers 1', exact: true });

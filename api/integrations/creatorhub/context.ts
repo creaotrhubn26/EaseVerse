@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { fetchUserEmail, requireAuth } from "../../_lib/auth.js";
+import { requireProducer } from "../../_lib/studio-producer.js";
 import { getCreatorHubProjectLink, upsertCreatorHubProject } from "../../_lib/creatorhub-project-links.js";
 
 function text(value: unknown, max: number): string | null {
@@ -21,6 +22,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (req.method === "POST") {
+    if (!await requireProducer(req, res, userId)) return;
     const body = (typeof req.body === "string" ? JSON.parse(req.body) : req.body ?? {}) as Record<string, unknown>;
     const creatorhubProjectId = text(body.creatorhubProjectId, 160);
     if (!creatorhubProjectId) return res.status(400).json({ error: "creatorhubProjectId is required" });

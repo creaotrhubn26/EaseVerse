@@ -1,4 +1,9 @@
+import { mockStudioAccess } from './helpers/launch';
 import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  await mockStudioAccess(page);
+});
 
 test("PWA manifest uses root scope and legacy /app routes redirect correctly", async ({
   page,
@@ -23,7 +28,7 @@ test("PWA manifest uses root scope and legacy /app routes redirect correctly", a
   const swResponse = await request.get("/sw.js");
   expect(swResponse.ok()).toBeTruthy();
   const swText = await swResponse.text();
-  expect(swText).toContain('const CACHE_VERSION = "v3"');
+  expect(swText).toContain('const CACHE_VERSION = "v4"');
   expect(swText).toContain("codeDestination ? networkFetch : cachedResponse || networkFetch");
 
   await page.goto("/app/", { waitUntil: "domcontentloaded" });

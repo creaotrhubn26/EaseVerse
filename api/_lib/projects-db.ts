@@ -38,6 +38,7 @@ async function ensureSchema(): Promise<void> {
     ALTER TABLE projects ADD COLUMN IF NOT EXISTS reference_track_url TEXT;
     ALTER TABLE projects ADD COLUMN IF NOT EXISTS reference_track_name TEXT;
     ALTER TABLE projects ADD COLUMN IF NOT EXISTS reference_track_duration_sec REAL;
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS producer_verified BOOLEAN NOT NULL DEFAULT FALSE;
 
     CREATE TABLE IF NOT EXISTS project_members (
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -70,6 +71,14 @@ async function ensureSchema(): Promise<void> {
 
 export { ensureSchema as ensureProjectsSchema };
 
+/** Older standalone projects acquire the same verified-owner flag when their owner invites again. */
+export async function verifyProjectOwner(projectId: string, producerId: string) {
+  const p = getPool();
+  if (!p) throw new Error('Project access unavailable');
+  await ensureSchema();
+  await p.query('UPDATE projects SET producer_verified=TRUE WHERE id=$1 AND owner_user_id=$2 AND NOT producer_verified', [projectId, producerId]);
+}
+
 export type ProjectRow = {
   id: string;
   name: string;
@@ -97,6 +106,7 @@ export async function createProject(args: {
   name: string;
   ownerUserId: string;
   ownerEmail?: string | null;
+  producerVerified?: boolean;
 }): Promise<ProjectRow | null> {
   const p = getPool();
   if (!p) return null;
@@ -111,8 +121,8 @@ export async function createProject(args: {
     reference_track_name: string | null;
     reference_track_duration_sec: number | null;
   }>(
-    `INSERT INTO projects (id, name, owner_user_id) VALUES ($1, $2, $3) RETURNING *`,
-    [id, args.name.slice(0, 200), args.ownerUserId],
+    `INSERT INTO projects (id, name, owner_user_id, producer_verified) VALUES ($1, $2, $3, $4) RETURNING *`,
+    [id, args.name.slice(0, 200), args.ownerUserId, args.producerVerified === true],
   );
   if (!rows[0]) return null;
   await p.query(

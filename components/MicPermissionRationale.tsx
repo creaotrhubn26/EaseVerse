@@ -20,8 +20,9 @@ type Props = {
 export function MicPermissionRationale({ visible, onAllow, onCancel }: Props) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <Pressable style={styles.backdrop} onPress={onCancel}>
-        <Pressable style={styles.card} onPress={(e) => e.stopPropagation()}>
+      <View style={styles.backdrop} accessibilityViewIsModal>
+        <Pressable style={StyleSheet.absoluteFill} accessible={false} importantForAccessibility="no" onPress={onCancel} />
+        <View style={styles.card}>
           <ScrollView contentContainerStyle={styles.cardContent} showsVerticalScrollIndicator>
           <View style={styles.iconCircle}>
             <Ionicons name="mic" size={32} color="#fff" />
@@ -49,8 +50,8 @@ export function MicPermissionRationale({ visible, onAllow, onCancel }: Props) {
             <Text style={styles.cancelText}>Not now</Text>
           </Pressable>
           </ScrollView>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }

@@ -12,7 +12,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
-import { AUTH_CONFIGURED } from "@/lib/use-app-user";
+import { AUTH_CONFIGURED, useAppUser } from "@/lib/use-app-user";
 import { createProject, listProjects, type ProjectListItem } from "@/lib/projects-client";
 
 export default function ProjectsScreen() {
@@ -31,6 +31,8 @@ function ProjectsInner() {
   const insets = useSafeAreaInsets();
   const { useAuth } = require("@/lib/creatorhub-auth") as typeof import("@/lib/creatorhub-auth");
   const { getToken, isSignedIn } = useAuth();
+  const { user } = useAppUser();
+  const canProduce = user?.status === 'admin' || user?.studioAccess?.canProduce === true;
   const [projects, setProjectList] = useState<ProjectListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [newName, setNewName] = useState("");
@@ -124,7 +126,7 @@ function ProjectsInner() {
         <Text style={styles.title}>Projects</Text>
       </View>
 
-      <View style={styles.createCard}>
+      {canProduce && <View style={styles.createCard}>
         <Text style={styles.cardLabel}>New project</Text>
         <View style={styles.row}>
           <TextInput
@@ -143,14 +145,14 @@ function ProjectsInner() {
             <Text style={styles.primaryBtnText}>{creating ? "…" : "Create"}</Text>
           </Pressable>
         </View>
-      </View>
+      </View>}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
       {loading ? (
         <ActivityIndicator color={Colors.textTertiary} />
       ) : projects.length === 0 ? (
-        <Text style={styles.empty}>No projects yet. Create one above to invite your band.</Text>
+        <Text style={styles.empty}>No projects yet.</Text>
       ) : (
         projects.map((p) => (
           <Pressable

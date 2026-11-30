@@ -8,25 +8,29 @@ import IntroMedia from './IntroMedia';
 import type { IntroMediaHandle } from './IntroMedia.types';
 import LogoHeader from './LogoHeader';
 import { studioEntryKey } from '@/lib/studio-entry';
+import { useAuth } from '@/lib/creatorhub-auth';
 
 const sources = {
   wide: require('@/assets/videos/studio-wide.mp4'),
   mobile: require('@/assets/videos/studio-mobile.mp4'),
 };
-const seenKey = '@easeverse/studio-intro-v2';
-const IntroContext = createContext({ replay: (_sound = true) => {}, reduced: false, recordingBusy: false, setRecordingBusy: (_busy: boolean) => {} });
+const IntroContext = createContext({ replay: (_sound = true, _showFilm = false) => {}, reduced: false, recordingBusy: false, setRecordingBusy: (_busy: boolean) => {} });
 export const useStudioIntro = () => useContext(IntroContext);
 
 export function StudioIntroProvider({ children }: { children: React.ReactNode }) {
   const path = usePathname();
+  const { isLoaded, isSignedIn } = useAuth();
   const firstPath = useRef(path);
   const lastPath = useRef(path);
   const media = useRef<IntroMediaHandle>(null);
   const active = useRef(false);
   const requested = useRef(false);
+  const launchTarget = useRef<'/' | '/lyrics' | null>(null);
+  const [finishedLaunch, setFinishedLaunch] = useState<'/' | '/lyrics' | null>(null);
+  const [showFilm, setShowFilm] = useState(false);
   const [playbackError, setPlaybackError] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [mode, setMode] = useState<'idle' | 'silent' | 'sound'>('idle');
+  const [mode, setMode] = useState<'idle' | 'silent' | 'sound' | 'retry'>('idle');
   const [reduced, setReduced] = useState(false);
   const [recordingBusy, setRecordingBusy] = useState(false);
   const { width, height } = useWindowDimensions();
@@ -40,13 +44,24 @@ export function StudioIntroProvider({ children }: { children: React.ReactNode })
     clearTimeout(timer.current);
     media.current?.stop();
     setMode('idle');
+    if (launchTarget.current) {
+      setFinishedLaunch(launchTarget.current);
+      launchTarget.current = null;
+    }
     if (Platform.OS === 'web') {
       const target = returnFocus.current;
       requestAnimationFrame(() => target?.isConnected && target.focus());
     }
   }, []);
   const fail = useCallback(() => {
-    if (active.current && requested.current) setPlaybackError(true);
+    if (!active.current) return;
+    if (launchTarget.current && !requested.current) {
+      clearTimeout(timer.current);
+      media.current?.stop();
+      setMode('retry');
+      return;
+    }
+    setPlaybackError(true);
     stop();
   }, [stop]);
   const play = useCallback((sound: boolean, explicit = true) => {
@@ -57,40 +72,63 @@ export function StudioIntroProvider({ children }: { children: React.ReactNode })
     clearTimeout(timer.current);
     setMode(sound ? 'sound' : 'silent');
     timer.current = setTimeout(fail, 12000);
-    media.current?.play(sound);
+    if (explicit) {
+      media.current?.play(sound);
+    } else {
+      // Mobile browsers can reject autoplay while the video is display:none.
+      requestAnimationFrame(() => {
+        if (active.current && !requested.current) media.current?.play(sound);
+      });
+    }
   }, [fail]);
-  const replay = useCallback((sound = true) => { if (!recordingBusy && (sound || !reduced)) play(sound); }, [play, recordingBusy, reduced]);
+  const replay = useCallback((sound = true, withFilm = false) => {
+    if (recordingBusy) return;
+    setShowFilm(withFilm);
+    play(sound);
+  }, [play, recordingBusy]);
 
   useEffect(() => {
-    if (lastPath.current !== path) { lastPath.current = path; firstPath.current = ''; setPlaybackError(false); stop(); }
+    if (lastPath.current !== path) {
+      lastPath.current = path; firstPath.current = ''; launchTarget.current = null;
+      setFinishedLaunch(null); setPlaybackError(false); stop();
+    }
     if (path !== '/' || firstPath.current !== '/' || (Platform.OS === 'web' && window.location.pathname !== '/')) return;
     let live = true;
     void Promise.all([
-      AsyncStorage.getItem(seenKey).catch(() => null),
       AsyncStorage.getItem(studioEntryKey).catch(() => null),
       AccessibilityInfo.isReduceMotionEnabled().catch(() => false),
-    ]).then(([seen, entry, reduceMotion]) => {
-      if (!live || firstPath.current !== '/' || AppState.currentState === 'background') return;
+    ]).then(([entry, reduceMotion]) => {
+      if (!live || firstPath.current !== '/') return;
       firstPath.current = '';
       setReduced(reduceMotion);
-      if (seen && entry === 'lyrics') {
-        router.replace('/(tabs)/lyrics');
-      } else if (!seen) {
-        void AsyncStorage.setItem(seenKey, '1').catch(() => {});
-        if (!reduceMotion) play(false, false);
+      const target = entry === 'lyrics' ? '/lyrics' : '/';
+      if (reduceMotion || AppState.currentState === 'background') {
+        setFinishedLaunch(target);
+      } else {
+        launchTarget.current = target;
+        play(false, false);
       }
     });
     return () => { live = false; };
   }, [path, play, stop]);
   useEffect(() => {
+    if (!finishedLaunch || !isLoaded || path !== '/') return;
+    setFinishedLaunch(null);
+    if (!isSignedIn) {
+      router.replace({ pathname: '/(auth)/sign-in', params: { launch: '1', next: finishedLaunch } });
+    } else if (finishedLaunch === '/lyrics') {
+      router.replace('/(tabs)/lyrics');
+    }
+  }, [finishedLaunch, isLoaded, isSignedIn, path]);
+  useEffect(() => {
     let live = true;
     void AccessibilityInfo.isReduceMotionEnabled().then(v => { if (live) setReduced(v); }).catch(() => {});
     const motion = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
-    const state = AppState.addEventListener('change', value => { if (value !== 'active') stop(); });
+    const state = AppState.addEventListener('change', value => { if (value === 'background') stop(); });
     return () => { live = false; motion.remove(); state.remove(); clearTimeout(timer.current); };
   }, [stop]);
   useEffect(() => {
-    if (reduced && mode === 'silent') stop();
+    if (reduced && !showFilm && mode === 'silent') stop();
     if (mode === 'idle' || Platform.OS !== 'web') return;
     const focus = requestAnimationFrame(() => skipRef.current?.focus());
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') stop(); };
@@ -102,7 +140,7 @@ export function StudioIntroProvider({ children }: { children: React.ReactNode })
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', onHidden);
     };
-  }, [mode, reduced, stop]);
+  }, [mode, reduced, showFilm, stop]);
 
   const shown = mode !== 'idle';
   return <IntroContext.Provider value={{ replay, reduced, recordingBusy, setRecordingBusy }}>
@@ -113,16 +151,19 @@ export function StudioIntroProvider({ children }: { children: React.ReactNode })
       <Pressable accessibilityRole="button" accessibilityLabel="Lukk melding" onPress={() => setPlaybackError(false)} style={s.close}>
         <Ionicons aria-hidden name="close" size={18} color="#F4EEE6" /></Pressable></View>}
     <View style={[s.overlay, !shown && s.hidden]} accessibilityViewIsModal={shown} aria-hidden={!shown}>
-      <View style={[StyleSheet.absoluteFill, reduced && s.invisible]} pointerEvents="none">
+      <View style={[StyleSheet.absoluteFill, reduced && !showFilm && s.invisible]} pointerEvents="none">
         <IntroMedia ref={media} source={height > width && width <= 820 ? sources.mobile : sources.wide} onFinish={stop} onError={fail} />
       </View>
-      {reduced && shown && <LogoHeader variant="hero" />}
+      {shown && ((reduced && !showFilm) || mode === 'retry') && <LogoHeader variant="hero" />}
       {shown && <View style={[s.controls, { bottom: Math.max(20, insets.bottom + 10), right: Math.max(16, insets.right + 12) }]}>
-        {mode === 'silent' && <Pressable style={s.button} accessibilityRole="button" onPress={() => replay(true)}>
+        {mode === 'retry' && <Pressable style={s.button} accessibilityRole="button" onPress={() => replay(true, true)}>
+          <Ionicons name="play" size={17} color="#F6C0A0" /><Text style={s.label}>Spill introvideoen</Text>
+        </Pressable>}
+        {mode === 'silent' && <Pressable style={s.button} accessibilityRole="button" onPress={() => replay(true, showFilm)}>
           <Ionicons name="volume-high-outline" size={17} color="#F6C0A0" /><Text style={s.label}>Hør introlyden</Text>
         </Pressable>}
         <Pressable ref={skipRef} accessibilityRole="button" accessibilityLabel="Skip intro" onPress={stop} style={s.button}>
-          <Text style={s.label}>{reduced ? 'Stopp lyden' : 'Hopp over'}</Text><Ionicons name="chevron-forward" size={16} color="#F4EEE6" />
+          <Text style={s.label}>{reduced && !showFilm ? 'Stopp lyden' : 'Hopp over'}</Text><Ionicons name="chevron-forward" size={16} color="#F4EEE6" />
         </Pressable>
       </View>}
     </View>

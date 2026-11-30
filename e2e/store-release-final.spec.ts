@@ -1,3 +1,4 @@
+import { mockStudioAccess } from './helpers/launch';
 import {test, expect} from '@playwright/test';
 
 test('account deletion requires explicit confirmation, retains errors and confirms only the saved request',async({page})=>{
@@ -5,8 +6,8 @@ test('account deletion requires explicit confirmation, retains errors and confir
   await page.setViewportSize({width:320,height:900});
   await page.route('**/api/**',async route=>{
     const path=new URL(route.request().url()).pathname;
-    if(path==='/api/auth/session')return route.fulfill({json:{user:{id:'review-artist',email:'review@example.invalid',name:'Review Artist'}}});
-    if(path==='/api/users/me')return route.fulfill({json:{userId:'review-artist',status:'approved'}});
+    if(path==='/api/auth/session')return route.fulfill({json:{authenticated:true,user:{id:'review-artist',email:'review@example.invalid',name:'Review Artist'}}});
+    if(path==='/api/users/me')return route.fulfill({json:{userId:'review-artist',status:'approved',studioAccess:{canProduce:false,projectIds:['qa-project']}}});
     if(path==='/api/account/deletion-request'){
       calls++;expect(route.request().postDataJSON()).toEqual({confirmation:'DELETE MY ACCOUNT'});
       return route.fulfill(calls===1?{status:503,json:{error:'unavailable'}}:{status:202,json:{status:'requested',request:{id:'synthetic-review-receipt',requestedAt:'2026-10-22T12:00:00Z'}}});
@@ -34,8 +35,9 @@ test('store build keeps stale cloud preferences from uploading new recordings',a
   });
   await page.route('**/api/**',route=>{
     if(/session-score|learning\//.test(new URL(route.request().url()).pathname))cloudCalls++;
-    return route.fulfill({status:401,json:{error:'No session in isolated fixture'}});
+    return route.fulfill({status:404,json:{error:'Route not in this fixture'}});
   });
+  await mockStudioAccess(page);
   await page.goto('/profile');
   await page.getByRole('tab',{name:'Opptak og timing',exact:true}).click();
   await expect(page.getByRole('switch',{name:'Øvingsanalyse i skyen',exact:true})).toHaveCount(0);

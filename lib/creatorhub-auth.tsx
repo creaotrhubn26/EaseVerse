@@ -234,9 +234,9 @@ export function CreatorHubAuthProvider({ children }: { children: React.ReactNode
     try {
       const platform = Platform.OS === "web" ? "web" : "native";
       const runtimeLocation = (globalThis as { location?: { pathname?: string; search?: string } }).location;
-      const next = Platform.OS === "web"
+      const next = safeCreatorHubAuthNextPath(nextPath) ?? (Platform.OS === "web"
         ? safeCreatorHubAuthNextPath(`${runtimeLocation?.pathname ?? ""}${runtimeLocation?.search ?? ""}`)
-        : safeCreatorHubAuthNextPath(nextPath);
+        : null);
       const response = await fetch(apiUrl("/api/auth/start"), {
         method: "POST",
         credentials: "include",

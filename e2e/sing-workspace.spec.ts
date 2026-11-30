@@ -1,6 +1,5 @@
+import { mockStudioAccess, skipStudioIntro } from './helpers/launch';
 import { test, expect } from '@playwright/test';
-
-declare global { interface Window { singDemoMicRequests: number } }
 
 // Isolated UI fixtures; service-level producer invitations are tested separately.
 const song = {
@@ -11,11 +10,11 @@ const song = {
 for (const viewport of [{width:320,height:568},{width:390,height:844},{width:768,height:900},{width:1440,height:900}]) {
   test(`loaded Sing keeps lyrics and controls separate at ${viewport.width}px`, async ({page}) => {
     await page.setViewportSize(viewport);
-    await page.route('**/api/**', route => route.fulfill({status:401,json:{error:'No session in local UI fixture'}}));
+    await page.route('**/api/**', route => route.fulfill({status: 404, json: { error: 'Route not in this fixture' }}));
+    await mockStudioAccess(page);
     await page.addInitScript(song => localStorage.setItem('@lyricflow_songs',JSON.stringify([song])), song);
     await page.goto('/');
-    const intro=page.getByRole('button',{name:'Skip intro',exact:true});
-    await intro.click();await expect(intro).toHaveCount(0);
+    await skipStudioIntro(page);
     await expect(page.getByRole('heading',{name:song.title,exact:true})).toBeVisible();
     const preparation=page.getByRole('button',{name:'Før du synger',exact:true});
     await expect(preparation).toHaveAttribute('aria-expanded','false');
@@ -65,10 +64,11 @@ for (const viewport of [{width:320,height:568},{width:390,height:844},{width:768
 
 test('first-use welcome opens a real vocal memo and stores a cue in its session', async ({page}) => {
   await page.setViewportSize({width:390,height:844});
-  await page.route('**/api/**', route => route.fulfill({status:401,json:{error:'Local fixture'}}));
+  await page.route('**/api/**', route => route.fulfill({status: 404, json: { error: 'Route not in this fixture' }}));
+  await mockStudioAccess(page);
   await page.addInitScript(() => localStorage.setItem('@lyricflow_settings', JSON.stringify({ countIn:0, cloudAnalysisEnabled:false })));
   await page.goto('/');
-  await page.getByRole('button',{name:'Skip intro',exact:true}).click();
+  await skipStudioIntro(page);
   await expect(page.getByRole('heading',{name:'En melodi i hodet?',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Slik åpner du invitasjonen'}).click();
   await expect(page.getByText(/Logg inn med e-postadressen/)).toBeVisible();
@@ -94,13 +94,14 @@ test('first-use welcome opens a real vocal memo and stores a cue in its session'
 test('the recording keeps the original song and markers when Lyrics selects another song', async ({page}) => {
   const first = { ...song, title:'First melody', lyrics:'Keep these words', genre:'jazz', bpm:96 };
   const other = { ...song, id:'other-song', title:'Other track', lyrics:'Different words', genre:'rock', bpm:119 };
-  await page.route('**/api/**', route => route.fulfill({status:401,json:{error:'Local fixture'}}));
+  await page.route('**/api/**', route => route.fulfill({status: 404, json: { error: 'Route not in this fixture' }}));
+  await mockStudioAccess(page);
   await page.addInitScript(songs => {
     localStorage.setItem('@lyricflow_songs', JSON.stringify(songs));
     localStorage.setItem('@lyricflow_settings', JSON.stringify({ countIn:0, cloudAnalysisEnabled:false }));
   }, [first, other]);
   await page.goto('/');
-  await page.getByRole('button',{name:'Skip intro',exact:true}).click();
+  await skipStudioIntro(page);
   await page.getByTestId('record-button').click();
   await expect(page.getByTestId('stop-button')).toBeEnabled();
   await page.getByRole('button',{name:'Legg til markør'}).click();
@@ -117,27 +118,4 @@ test('the recording keeps the original song and markers when Lyrics selects anot
   await expect.poll(()=>page.evaluate(() => JSON.parse(localStorage.getItem('@lyricflow_sessions') || '[]')[0])).toMatchObject({
     songId:first.id, title:first.title + ' - Take', lyrics:first.lyrics, bpm:first.bpm, genre:first.genre, markers:[expect.any(Number)],
   });
-});
-
-test('the instrumental demo uses no microphone or personal library records', async ({page}) => {
-  await page.addInitScript(() => {
-    const devices = navigator.mediaDevices;
-    window.singDemoMicRequests = 0;
-    devices.getUserMedia = async () => {
-      window.singDemoMicRequests++;
-      throw new Error('Microphone must stay off in the demonstration');
-    };
-  });
-  await page.goto('/');
-  await page.getByRole('button',{name:'Skip intro',exact:true}).click();
-  await page.getByRole('button',{name:'Prøv Sing med demolyd',exact:true}).click();
-  await page.getByRole('button',{name:'Spill demolyd',exact:true}).click();
-  await page.getByRole('button',{name:'Sett demomarkør',exact:true}).click();
-  await expect(page.getByRole('button',{name:/Hopp til demomarkør/})).toBeVisible();
-  await page.getByRole('button',{name:'Lukk demonstrasjonen',exact:true}).click();
-  expect(await page.evaluate(()=>({
-    mic:window.singDemoMicRequests,
-    songs:JSON.parse(localStorage.getItem('@lyricflow_songs') || '[]'),
-    sessions:JSON.parse(localStorage.getItem('@lyricflow_sessions') || '[]'),
-  }))).toEqual({mic:0,songs:[],sessions:[]});
 });

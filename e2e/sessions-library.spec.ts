@@ -1,9 +1,11 @@
+import { mockStudioAccess } from './helpers/launch';
 import {test,expect} from '@playwright/test';
 const makeTake=(id:string,title:string,date:number,score:number,lyrics='Hold the tone',favorite=false)=>({id,title,date,duration:8,lyrics,favorite,tags:['studio'],genre:'pop',recordingUri:'/qa-session.wav',insights:{textAccuracy:score,pronunciationClarity:80,timingConsistency:'medium',topToFix:[]}});
 const fixture=[makeTake('chorus','QA chorus',1,80,'Hold the tone',true),makeTake('verse','QA verse',2,91),makeTake('memo','QA memo',3,100,'')];
 // Isolated UI/storage checks with synthetic audio. No authenticated service or upload is exercised.
 async function setup(page:any,takes:any[]=[]){
- await page.route('**/api/**',(route:any)=>route.fulfill({status:401,json:{error:'Missing CreatorHub session'}}));
+ await page.route('**/api/**',(route:any)=>route.fulfill({status: 404, json: { error: 'Route not in this fixture' }}));
+ await mockStudioAccess(page);
  const wav=Buffer.alloc(44+48000*2*8);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(48000,24);wav.writeUInt32LE(96000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40);
  for(let n=0;n<48000*8;n++)wav.writeInt16LE(Math.round(Math.sin(n*2*Math.PI*220/48000)*1000),44+n*2);
  await page.route('**/qa-session.wav',(route:any)=>{
@@ -59,8 +61,8 @@ test('studio recordings remain separate, keyboard disclosure and retry recover f
  let attempts=0;
  await page.route('**/api/**',route=>{
   const path=new URL(route.request().url()).pathname;
-  if(path==='/api/auth/session')return route.fulfill({json:{user:{id:'qa-studio',email:'qa@example.invalid',name:'QA Studio'}}});
-  if(path==='/api/users/me')return route.fulfill({json:{userId:'qa-studio',status:'approved'}});
+  if(path==='/api/auth/session')return route.fulfill({json:{authenticated:true,user:{id:'qa-studio',email:'qa@example.invalid',name:'QA Studio'}}});
+  if(path==='/api/users/me')return route.fulfill({json:{userId:'qa-studio',status:'approved',studioAccess:{canProduce:false,projectIds:['qa-project']}}});
   if(path==='/api/projects')return route.fulfill({json:{projects:[]}});
   if(path==='/api/takes'){attempts++;return route.fulfill(attempts===1?{status:503,json:{error:'Studio unavailable'}}:{json:{takes:[]}});}
   return route.fulfill({status:404,json:{error:'Not in this synthetic UI test'}});
@@ -86,8 +88,8 @@ for (const width of [320, 390]) {
   const boothTake=(id:string,filename:string,note:string)=>({id,filename,producerNote:note,audioUrl:'/qa-session.wav',regions:[],consensus:{agree:0,disagree:0},status:'done',uploadedAt:'2026-10-22T09:40:00Z'});
   await page.route('**/api/**',route=>{
    const url=new URL(route.request().url());
-   if(url.pathname==='/api/auth/session')return route.fulfill({json:{user:{id:'studio-artist',email:'qa@example.invalid',name:'QA Artist'}}});
-   if(url.pathname==='/api/users/me')return route.fulfill({json:{userId:'studio-artist',status:'approved'}});
+   if(url.pathname==='/api/auth/session')return route.fulfill({json:{authenticated:true,user:{id:'studio-artist',email:'qa@example.invalid',name:'QA Artist'}}});
+   if(url.pathname==='/api/users/me')return route.fulfill({json:{userId:'studio-artist',status:'approved',studioAccess:{canProduce:false,projectIds:['qa-project']}}});
    if(url.pathname==='/api/projects')return route.fulfill({json:{projects:[{id:'qa-project',name:'QA Studio',role:'vocalist'}]}});
    if(url.pathname==='/api/takes')return route.fulfill(url.searchParams.has('id') ? detailFails ? {status:503,json:{error:'Detail service unavailable'}} : {json:{...take,analysis:null}} : {json:{takes:[take]}});
    if(url.pathname==='/api/booth'){
@@ -115,24 +117,23 @@ for (const width of [320, 390]) {
  });
 }
 
-test('expired studio access leaves a persistent sign-in explanation',async({page})=>{
+test('an expired session closes private recordings and offers sign-in again',async({page})=>{
  let expire=false;
  await page.route('**/api/**',route=>{
   const url=new URL(route.request().url());
   if(url.pathname==='/api/auth/start')return route.fulfill({status:503,json:{error:'CreatorHub login is temporarily unavailable'}});
-  if(url.pathname==='/api/auth/session')return route.fulfill({json:{user:{id:'qa-expiring',email:'qa@example.invalid'}}});
-  if(url.pathname==='/api/users/me')return route.fulfill({json:{userId:'qa-expiring',status:'approved'}});
+  if(url.pathname==='/api/auth/session')return route.fulfill(expire ? {status:401,json:{authenticated:false}} : {json:{authenticated:true,user:{id:'qa-expiring',email:'qa@example.invalid'}}});
+  if(url.pathname==='/api/users/me')return route.fulfill({json:{userId:'qa-expiring',status:'approved',studioAccess:{canProduce:false,projectIds:['qa-project']}}});
   if(url.pathname==='/api/projects')return route.fulfill({json:{projects:[]}});
   if(url.pathname==='/api/takes')return route.fulfill(expire?{status:401,json:{error:'Session expired'}}:{status:503,json:{error:'Temporary studio failure'}});
   return route.fulfill({status:404,json:{error:'Not part of this isolated fixture'}});
  });
  await page.goto('/sessions');await page.getByRole('button',{name:'Studio takes',exact:true}).click();
  expire=true;await page.getByRole('button',{name:'Retry loading studio takes',exact:true}).click();
- await expect(page.getByRole('alert')).toContainText('Sign in to open your private studio recordings.');
- await expect(page.getByRole('button',{name:'Sign in to open studio recordings',exact:true})).toBeVisible();
- await expect(page.getByRole('heading',{name:'Mine opptak',exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Sign in to open studio recordings',exact:true}).click();
- await expect(page.getByText('CreatorHub login is temporarily unavailable',{exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Logg inn i EaseVerse',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Mine opptak',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Fortsett med Google',exact:true}).click();
+ await expect(page.getByRole('alert')).toHaveText('CreatorHub kunne ikke fullføre innloggingen. Prøv igjen.');
 });
 
 for (const language of ['English', 'Norwegian']) {
@@ -147,8 +148,8 @@ for (const language of ['English', 'Norwegian']) {
    await page.addInitScript(language=>localStorage.setItem('@lyricflow_settings',JSON.stringify({language})),language);
    await page.route('**/api/**',route=>{
     const url=new URL(route.request().url());
-    if(url.pathname==='/api/auth/session')return route.fulfill({json:{user:{id:'session-artist',email:'qa@example.invalid',name:'QA Artist'}}});
-    if(url.pathname==='/api/users/me')return route.fulfill({json:{userId:'session-artist',status:'approved'}});
+    if(url.pathname==='/api/auth/session')return route.fulfill({json:{authenticated:true,user:{id:'session-artist',email:'qa@example.invalid',name:'QA Artist'}}});
+    if(url.pathname==='/api/users/me')return route.fulfill({json:{userId:'session-artist',status:'approved',studioAccess:{canProduce:false,projectIds:['qa-project']}}});
     if(url.pathname==='/api/booth')return route.fulfill({json:{trackId:'private-track-identifier',projectId:'qa-project',project:{id:'qa-project',name:projectName},lyrics:{title:songTitle,lyrics:'Hold the tone',bpm:92.5},takes:[takeA,takeB],referenceTrack:{url:'https://audio.example.invalid/reference.wav',name:'Evening light – Approved mix V3.wav'},recordingRequests:[]}});
     if(url.pathname==='/api/studio-bookings')return route.fulfill({json:{packages:[],sessions:[]}});
     if(url.pathname==='/api/takes/vote')return route.fulfill({json:{agree:0,disagree:0,votes:[],myVote:null}});

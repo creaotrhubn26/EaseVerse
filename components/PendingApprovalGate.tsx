@@ -22,12 +22,12 @@ export function PendingApprovalGate({ status, email, onRefresh }: Props) {
           color={banned ? Colors.dangerUnderline : Colors.gradientStart}
         />
         <Text style={styles.title}>
-          {banned ? "Access blocked" : "Waiting for approval"}
+          {banned ? "Access blocked" : "Invitasjon kreves"}
         </Text>
         <Text style={styles.subtitle}>
           {banned
             ? "Your account is suspended. Reach out if you think this is a mistake."
-            : "EaseVerse is in private prototype testing. An admin needs to approve your account before you can record."}
+            : "Åpne invitasjonen fra produsenten med e-postadressen den ble sendt til."}
         </Text>
         {email ? (
           <Text style={styles.email}>Signed in as {email}</Text>

@@ -3,6 +3,7 @@ import { fetchUserEmail, isAuthConfigured, requireAuth } from "../_lib/auth.js";
 import { getUser, recordUserSeen } from "../_lib/users-db.js";
 import { applyPendingInvitesForEmail } from "../_lib/projects-db.js";
 import { getInvitedStudioProjects } from "../_lib/creatorhub-project-links.js";
+import { canProduce } from "../_lib/studio-producer.js";
 
 export function createCurrentUserHandler(deps = {
   configured: isAuthConfigured, auth: requireAuth, email: fetchUserEmail,
@@ -21,11 +22,11 @@ export function createCurrentUserHandler(deps = {
       if (!user) user = await deps.record({ userId, email });
       if (!user) return res.status(503).json({ error: "Database not available." });
       // An invitation never reactivates a banned account or changes prototype status.
-      if (user.status === "banned") return res.json({ ...user, studioAccess: { projectIds: [] } });
+      if (user.status === "banned") return res.json({ ...user, studioAccess: { canProduce: false, projectIds: [] } });
       // Existing identities can also receive a later producer invitation.
       if (email) await deps.reconcile({ userId, email });
       const projectIds = await deps.studioProjects(userId);
-      return res.json({ ...user, studioAccess: { projectIds } });
+      return res.json({ ...user, studioAccess: { canProduce: canProduce(req, user), projectIds } });
     } catch {
       return res.status(503).json({ error: "Could not verify account access. Please retry." });
     }

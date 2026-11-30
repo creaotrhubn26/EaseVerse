@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCurrentUserHandler } from '../api/users/me.js';
+import { canProduce } from '../api/_lib/studio-producer.js';
+
+test('only a verified producer or administrator can manage studio projects', () => {
+  const account = user('studio', 'approved');
+  const request = (attributes: Record<string, unknown> = {}) =>
+    ({ creatorHubUser: { id: 'studio', ...attributes }, body: { role: 'music_producer' } } as any);
+  assert.equal(canProduce(request({ role: 'vocalist' }), account), false);
+  assert.equal(canProduce(request({ profession: 'music_producer' }), account), true);
+  assert.equal(canProduce(request({ role: 'music_producer' }), user('studio', 'banned')), false);
+  assert.equal(canProduce(request(), user('studio', 'admin')), true);
+  assert.equal(canProduce(request({ isAdmin: true }), user('other-user')), false);
+});
 function response() { const r:any={code:200};r.setHeader=()=>{};r.status=(n:number)=>(r.code=n,r);r.json=(body:any)=>(r.body=body,r);return r; }
 const user=(id:string,status='pending')=>({userId:id,email:id+'@example.invalid',status,createdAt:'2026-10-21',approvedAt:null,approvedBy:null,pilotExpiresAt:null} as any);
 function deps(): NonNullable<Parameters<typeof createCurrentUserHandler>[0]> { return {configured:()=>true,auth:async(req:any)=>req.verifiedActor,email:async(id:string)=>id+'@example.invalid',get:async(id:string)=>user(id),record:async()=>null,reconcile:async()=>0,studioProjects:async()=>[] as string[]}; }

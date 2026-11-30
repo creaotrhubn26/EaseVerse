@@ -16,7 +16,8 @@ test("auth callback resumes only a local CreatorHub integration path", () => {
     safeCreatorHubAuthNextPath("//attacker.example/integrations/creatorhub"),
     null
   );
-  assert.equal(safeCreatorHubAuthNextPath("/projects/private-project"), null);
+  assert.equal(safeCreatorHubAuthNextPath("/projects/private-project"), "/projects/private-project");
+  assert.equal(safeCreatorHubAuthNextPath("/unknown/private-project"), null);
   assert.equal(safeCreatorHubAuthNextPath("javascript:alert(1)"), null);
 });
 
@@ -45,4 +46,9 @@ test('authentication resumes the same invitation without allowing another return
  assert.equal(safeCreatorHubAuthNextPath(path),path);
  assert.equal(safeCreatorHubAuthNextPath('/sound-room/invite/short'),null);
  assert.equal(safeCreatorHubAuthNextPath('https://attacker.example'+path),null);
+});
+
+test('studio entry resumes Sing or Lyrics and drops unrelated launch parameters', () => {
+  assert.equal(safeCreatorHubAuthNextPath('/'), '/');
+  assert.equal(safeCreatorHubAuthNextPath('/lyrics?launch=1'), '/lyrics');
 });

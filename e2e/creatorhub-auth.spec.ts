@@ -11,7 +11,7 @@ test("cookie-only sign-in reaches private uploads and preserves server authoriza
   await page.route("**/api/users/me", route => {
     registered = true;
     expect(route.request().headers().authorization).toBeUndefined();
-    return route.fulfill({ json: { userId: user.id, email: user.email, status: "approved" } });
+    return route.fulfill({ json: { userId: user.id, email: user.email, status: "approved", studioAccess: { canProduce: false, projectIds: ["cookie-project"] } } });
   });
   await page.route("**/api/projects", route => route.fulfill({ json: { projects: [{ id: "cookie-project", name: "Cookie project", role: "vocalist", memberCount: 2 }] } }));
   await page.route("**/api/takes", route => route.fulfill({ json: { takes: [{ id: '22222222-2222-4222-8222-222222222222', userId: user.id, projectId: 'cookie-project', externalTrackId: 'cookie-song', filename: 'Existing vocal.wav', status: 'done', storageUrl: '/api/takes/22222222-2222-4222-8222-222222222222/audio', uploadedAt: '2026-10-18T00:00:00Z' }] } }));
@@ -63,7 +63,7 @@ test("starts sign-in with the shared CreatorHub Workspace OAuth flow", async ({ 
   await page.goto("/sign-in");
   const skip = page.getByRole("button", { name: "Skip intro" });
   if (await skip.isVisible()) await skip.click();
-  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await page.getByRole("button", { name: "Fortsett med Google" }).click();
 
   await expect(page).toHaveURL(/accounts\.google\.com\/o\/oauth2\/v2\/auth/);
   expect(startPayload).toEqual({ platform: "web" });
@@ -87,6 +87,9 @@ test("shows CreatorHub OAuth start failures during a Workspace song handoff", as
 
 test("exchanges a one-time CreatorHub transfer and stores the shared session", async ({ page }) => {
   let exchangePayload: unknown = null;
+  await page.route("**/api/users/me", route => route.fulfill({ json: {
+    userId: "workspace-user-42", status: "approved", studioAccess: { canProduce: true, projectIds: [] },
+  } }));
   await page.route("**/api/auth/exchange", async (route) => {
     exchangePayload = route.request().postDataJSON();
     await route.fulfill({
@@ -129,6 +132,9 @@ test("exchanges a one-time CreatorHub transfer and stores the shared session", a
 
 test("resumes the exact Workspace project after a one-time SSO handoff", async ({ page }) => {
   let contextPayload: unknown = null;
+  await page.route("**/api/users/me", route => route.fulfill({ json: {
+    userId: "workspace-user-42", status: "approved", studioAccess: { canProduce: true, projectIds: [] },
+  } }));
   await page.route("**/api/auth/exchange", (route) =>
     route.fulfill({
       contentType: "application/json",
@@ -187,6 +193,9 @@ test("resumes the exact Workspace project after a one-time SSO handoff", async (
 test("opens the exact Workspace song as an authenticated EaseVerse project", async ({ page }) => {
   let contextPayload: unknown = null;
   let authorizationHeader: string | undefined;
+  await page.route("**/api/users/me", route => route.fulfill({ json: {
+    userId: "workspace-user-42", status: "approved", studioAccess: { canProduce: true, projectIds: [] },
+  } }));
   await page.route("**/api/auth/session", (route) =>
     route.fulfill({
       contentType: "application/json",

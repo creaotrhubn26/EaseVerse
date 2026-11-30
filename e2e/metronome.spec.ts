@@ -1,3 +1,4 @@
+import { mockStudioAccess, skipStudioIntro } from './helpers/launch';
 import {test,expect} from '@playwright/test';
 
 // Isolated service fixtures with a real browser audio clock. No production data.
@@ -22,9 +23,8 @@ test('artist follows producer BPM changes, stops on missing tempo, and can retry
   await page.setViewportSize({width:390,height:844});
   await instrumentAudio(page);
   let bpm:number|null=92.5;
-  await page.route('**/api/**',route=>route.fulfill({status:401,json:{error:'Isolated service fixture'}}));
-  await page.route('**/api/auth/session',route=>route.fulfill({json:{authenticated:true,user:{id:'qa-artist',email:'artist@example.invalid',name:'QA artist'}}}));
-  await page.route('**/api/users/me',route=>route.fulfill({json:{userId:'qa-artist',status:'approved'}}));
+  await page.route('**/api/**',route=>route.fulfill({status: 404, json: { error: 'Route not in this fixture' }}));
+  await mockStudioAccess(page);
   await page.route('**/api/booth?**',route=>route.fulfill({json:{trackId:'qa-song',projectId:'qa-project',lyrics:{title:'Evening light',lyrics:'Hold the tone',bpm:120,updatedAt:'2026-10-22'},tempo:{source:'sound-room',bpm},takes:[],referenceTrack:null,recordingRequests:[]}}));
   await page.goto('/booth/qa-song?projectId=qa-project');
   const intro=page.getByRole('button',{name:'Skip intro',exact:true});if(await intro.isVisible())await intro.click();
@@ -47,12 +47,13 @@ test('artist follows producer BPM changes, stops on missing tempo, and can retry
 
 test('Sing metronome remains audible through count-in and recording and stops when leaving',async({page})=>{
   await instrumentAudio(page);
-  await page.route('**/api/**',route=>route.fulfill({status:401,json:{error:'Isolated local QA'}}));
+  await page.route('**/api/**',route=>route.fulfill({status: 404, json: { error: 'Route not in this fixture' }}));
+  await mockStudioAccess(page);
   await page.addInitScript(()=>{
     localStorage.setItem('@lyricflow_settings', JSON.stringify({countIn:4,metronomeEnabled:false,metronomeHaptics:false}));
     localStorage.setItem('@lyricflow_songs',JSON.stringify([{id:'metro-qa',title:'Metro QA',lyrics:'Hold the tone',sections:[],genre:'pop',bpm:120,createdAt:1,updatedAt:1}]));
   });
-  await page.goto('/');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
+  await page.goto('/');await skipStudioIntro(page);
   await page.getByRole('switch',{name:'Metronom',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>(window as any).__metronomeAudio[0]?.starts.length||0)).toBeGreaterThan(2);
   await page.getByTestId('record-button').click();
@@ -67,11 +68,12 @@ test('Sing metronome remains audible through count-in and recording and stops wh
 
 
 test('a song without BPM explains the missing tempo and stays on Sing', async ({page})=>{
-  await page.route('**/api/**',route=>route.fulfill({status:401,json:{error:'Isolated local QA'}}));
+  await page.route('**/api/**',route=>route.fulfill({status: 404, json: { error: 'Route not in this fixture' }}));
+  await mockStudioAccess(page);
   await page.addInitScript(()=>{
     localStorage.setItem('@lyricflow_songs',JSON.stringify([{id:'no-tempo-qa',title:'No tempo QA',lyrics:'Hold the tone',sections:[],genre:'pop',createdAt:1,updatedAt:1}]));
   });
-  await page.goto('/');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
+  await page.goto('/');await skipStudioIntro(page);
   await page.getByRole('switch',{name:'Metronom',exact:true}).click();
   await expect(page.getByText('Your producer has not set a BPM for this song yet. Open the shared song from Sessions or contact your producer.',{exact:true})).toBeVisible();
   await expect(page.getByRole('tab',{name:'Sing tab',exact:true})).toHaveAttribute('aria-selected','true');
@@ -80,12 +82,13 @@ test('a song without BPM explains the missing tempo and stays on Sing', async ({
 
 test('lyrics and Pocket show producer tempo without artist tempo editors or stored overrides',async({page})=>{
   await page.setViewportSize({width:390,height:844});
-  await page.route('**/api/**',route=>route.fulfill({status:401,json:{error:'Isolated artist fixture'}}));
+  await page.route('**/api/**',route=>route.fulfill({status: 404, json: { error: 'Route not in this fixture' }}));
+  await mockStudioAccess(page);
   await page.addInitScript(()=>{
     localStorage.setItem('@lyricflow_songs',JSON.stringify([{id:'producer-song',title:'Producer song',lyrics:'Hold the tone',sections:[],genre:'pop',bpm:92.5,createdAt:1,updatedAt:1}]));
     localStorage.setItem('@easeverse_easepocket_prefs',JSON.stringify({grid:'16th',beatsPerBar:4,lastBpmOverride:88}));
   });
-  await page.goto('/');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
+  await page.goto('/');await skipStudioIntro(page);
   await page.getByRole('tab',{name:'Lyrics tab',exact:true}).click();
   await expect(page.getByRole('heading', { name: 'Producer song', exact: true }).locator('..').getByText(/92\.5 BPM/)).toBeVisible();
   await expect(page.getByRole('textbox',{name:'Tempo in beats per minute',exact:true})).toHaveCount(0);

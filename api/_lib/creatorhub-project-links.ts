@@ -217,9 +217,8 @@ export async function acceptSoundRoomProjectInvitation(
   return member ? { projectId, trackId: context.externalTrackId } : null;
 }
 
-/** Only a personal membership issued by the owner of a linked Sound Room
- * project unlocks the artist workspace. Personal/unlinked projects and the
- * producer's own project cannot bypass prototype approval. */
+/** An artist needs a personal invitation from the owner of a Sound Room project
+ * or a project created by a verified EaseVerse producer. */
 export async function getInvitedStudioProjects(userId: string): Promise<string[]> {
   const p = getPool();
   if (!p) throw new Error("Project access unavailable");
@@ -227,11 +226,11 @@ export async function getInvitedStudioProjects(userId: string): Promise<string[]
   const { rows } = await p.query<{ project_id: string }>(
     `SELECT DISTINCT m.project_id FROM project_members m
      JOIN projects p ON p.id=m.project_id
-     JOIN creatorhub_project_links l ON l.easeverse_project_id=p.id AND l.owner_user_id=p.owner_user_id
+     LEFT JOIN creatorhub_project_links l ON l.easeverse_project_id=p.id AND l.owner_user_id=p.owner_user_id
      WHERE m.user_id=$1 AND m.user_id<>p.owner_user_id
        AND m.invited_by_user_id=p.owner_user_id
        AND m.role IN ('vocalist','band_member','mix_engineer','observer')
-       AND l.audio_review_project_id IS NOT NULL
+       AND (l.audio_review_project_id IS NOT NULL OR p.producer_verified)
      ORDER BY m.project_id LIMIT 100`, [userId],
   );
   return rows.map(row => row.project_id);

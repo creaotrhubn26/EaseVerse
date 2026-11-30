@@ -67,3 +67,24 @@ test('a returning invited member opens their lyrics without reaccepting an invit
   await expect(page).toHaveURL(/\/lyrics$/);
   await expect(page.getByRole('button', { name: 'Låtbibliotek', exact: true })).toBeVisible();
 });
+
+test('About EaseVerse shows the software licence before login and from Profile', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.route('**/api/**', route => route.fulfill({ status: 401, json: { error: 'Missing session' } }));
+  await page.goto('/sign-in?next=%2Flyrics');
+  await page.getByRole('link', { name: 'Om EaseVerse' }).click();
+  await expect(page.getByRole('heading', { name: 'Om EaseVerse' })).toBeVisible();
+  await expect(page.getByText('EaseVerse er et produkt av Creatorhub AS.')).toBeVisible();
+  await expect(page.getByText('© 2026 Creatorhub AS', { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Les Creatorhubs brukervilkår' })).toHaveAttribute('href', 'https://www.creatorhubn.com/terms-and-conditions');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole('button', { name: 'Tilbake' }).click();
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Flyrics/i);
+
+  await mockStudioAccess(page);
+  await page.goto('/profile');
+  await page.getByRole('link', { name: 'Om EaseVerse' }).click();
+  await expect(page.getByRole('heading', { name: 'Lisens og opphavsrett' })).toBeVisible();
+  await page.getByRole('button', { name: 'Tilbake' }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+});

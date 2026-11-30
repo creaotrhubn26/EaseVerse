@@ -15,9 +15,10 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.easeverse.app",
-      "buildNumber": "47",
+      "buildNumber": "48",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSHumanReadableCopyright": "© 2026 Creatorhub AS",
         "NSPhotoLibraryUsageDescription": "Allow EaseVerse to load photos you choose from your photo library."
       },
       "associatedDomains": [

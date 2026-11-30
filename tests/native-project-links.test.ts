@@ -66,3 +66,8 @@ test('invitation links work cold and warm without accepting arbitrary origins or
   assert.equal(resolveNativeIntent('easeverse://auth/callback?chGoogleTransfer=qa',initial),'/auth/callback?chGoogleTransfer=qa');
  }
 });
+
+test('opens the public About screen on iOS cold launch', () => {
+  assert.equal(resolveNativeIntent('easeverse://about', true), '/about');
+  assert.equal(resolveNativeIntent('https://easeverse.netlify.app/about', true), '/about');
+});

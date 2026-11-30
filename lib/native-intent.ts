@@ -24,6 +24,7 @@ export function resolveNativeIntent(path: string, initial: boolean): string {
       } else return "/";
     }
     const route = destination.pathname;
+    if (route === "/about") return "/about";
     if (route === "/warmup-session") {
       const projectIds = destination.searchParams.getAll("projectId");
       const projectId = projectIds[0];

@@ -23,7 +23,7 @@ test("PWA manifest uses root scope and legacy /app routes redirect correctly", a
   const swResponse = await request.get("/sw.js");
   expect(swResponse.ok()).toBeTruthy();
   const swText = await swResponse.text();
-  expect(swText).toContain('const CACHE_VERSION = "v2"');
+  expect(swText).toContain('const CACHE_VERSION = "v3"');
   expect(swText).toContain("codeDestination ? networkFetch : cachedResponse || networkFetch");
 
   await page.goto("/app/", { waitUntil: "domcontentloaded" });
@@ -31,5 +31,5 @@ test("PWA manifest uses root scope and legacy /app routes redirect correctly", a
 
   await page.goto("/app/lyrics", { waitUntil: "domcontentloaded" });
   await expect(page).toHaveURL(/\/lyrics$/);
-  await expect(page.getByPlaceholder("Song title")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByPlaceholder("Låttittel")).toBeVisible({ timeout: 15_000 });
 });

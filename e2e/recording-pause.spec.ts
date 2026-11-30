@@ -30,10 +30,10 @@ test('pausing and resuming excludes both paused intervals from the saved audio',
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Skip intro', exact: true }).click();
-  await page.getByRole('button', { name: 'Capture a quick vocal idea' }).click();
+  await page.getByRole('button', { name: 'Ta opp en vokalidé' }).click();
   await page.getByTestId('record-button').click();
-  const pause = page.getByRole('button', { name: 'Pause recording', exact: true });
-  const resume = page.getByRole('button', { name: 'Resume recording', exact: true });
+  const pause = page.getByRole('button', { name: 'Sett opptak på pause', exact: true });
+  const resume = page.getByRole('button', { name: 'Fortsett opptak', exact: true });
   const state = () => page.evaluate(() => window.easeVersePauseTest.recorder?.state);
 
   await expect.poll(state).toBe('recording');

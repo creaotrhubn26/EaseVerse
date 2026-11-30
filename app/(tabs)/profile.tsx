@@ -1,20 +1,16 @@
 import React, { ComponentProps, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   StyleSheet,
-  Platform,
   Text,
   View,
   ScrollView,
   Pressable,
-  Image,
   ActivityIndicator,
   Linking,
-  Modal,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import Colors from '@/constants/colors';
 import { useApp } from '@/lib/AppContext';
@@ -28,7 +24,8 @@ import { parseSongSections } from '@/lib/lyrics-sections';
 import { fetchLearningRecommendations } from '@/lib/learning-client';
 import { useResponsiveLayout } from '@/lib/responsive';
 import { useAuth } from '@/lib/creatorhub-auth';
-import { CLOUD_PRACTICE_ANALYSIS_ENABLED } from '@/lib/release-features';
+import ProfilePreferences from '@/components/ProfilePreferences';
+import { StudioHero, StudioColumns } from '@/components/StudioSurface';
 import {
   buildLyricsSyncRoute,
   buildSongTitleCandidatesMap,
@@ -40,7 +37,7 @@ import {
   resolveLyricsSyncConfig,
 } from '@/lib/collab-lyrics';
 import * as Storage from '@/lib/storage';
-import type { FeedbackIntensity, LiveMode, LyricsFollowSpeed, NarrationVoice, Song } from '@/lib/types';
+import type { Song } from '@/lib/types';
 
 type DiffLine = {
   type: 'added' | 'removed' | 'context';
@@ -205,102 +202,21 @@ function SettingRow({icon,label,value,onPress,accessibilityHint}: {
     accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} accessibilityHint={accessibilityHint}>{content}</Pressable>
     :<View style={styles.settingRow}>{content}</View>;
 }
-function SegmentedControl<T extends string>({options,value,onChange}: {
- options:{key:T;label:string}[];value:T;onChange:(key:T)=>void;
+function ProfileGroup({ title, summary, icon, children, embedded }: {
+  title: string; summary?: string; icon: ComponentProps<typeof Ionicons>['name']; children: React.ReactNode; embedded?: boolean;
 }) {
- return <View style={styles.segmented}>{options.map(opt=><Pressable key={opt.key}
-  style={[styles.segment,value===opt.key&&styles.segmentActive]} onPress={()=>{onChange(opt.key);void Haptics.selectionAsync();}}
-  accessibilityRole="button" accessibilityLabel={`${opt.label} option`} accessibilityState={{selected:value===opt.key}} aria-pressed={value===opt.key}>
-  <Text style={[styles.segmentText,value===opt.key&&styles.segmentTextActive]}>{opt.label}</Text>
- </Pressable>)}</View>;
-}
-function ProfileGroup({title,summary,icon,children}: {title:string;summary:string;icon:ComponentProps<typeof Ionicons>['name'];children:React.ReactNode}) {
- const [expanded,setExpanded]=useState(false);
- return <View style={styles.group}>
-  <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{expanded}} aria-expanded={expanded}
-   accessibilityHint={`${summary}. ${expanded?'Collapse':'Expand'} settings`}
-   onPress={()=>setExpanded(value=>!value)} style={({pressed})=>[styles.groupHeader,pressed&&styles.settingRowPressed]}>
-   <View style={styles.groupIcon}><Ionicons name={icon} size={21} color={Colors.gradientMid}/></View>
-   <View style={styles.settingCopy}><Text style={styles.groupTitle}>{title}</Text><Text style={styles.groupSummary}>{summary}</Text></View>
-   <Ionicons name={expanded?'chevron-up':'chevron-down'} size={18} color={Colors.textTertiary}/>
-  </Pressable>
-  {expanded&&<View style={styles.groupBody}>{children}</View>}
- </View>;
-}
-function Preference({title,hint,children}: {title:string;hint?:string;children:React.ReactNode}) {
- return <View style={styles.preference}><Text accessibilityRole="header" style={styles.preferenceTitle}>{title}</Text>{children}{hint&&<Text style={styles.modeHint}>{hint}</Text>}</View>;
-}
-
-function CompanionLinkRow({ sectionPadding }: { sectionPadding: number }) {
-  return (
-    <Pressable
-      onPress={() => router.push('/companion')}
-      style={({ pressed }) => [
-        {
-          marginHorizontal: sectionPadding,
-          marginTop: 12,
-          padding: 14,
-          borderRadius: 14,
-          backgroundColor: Colors.surface,
-          borderWidth: 1,
-          borderColor: Colors.borderGlass,
-          flexDirection: 'row' as const,
-          alignItems: 'center' as const,
-          gap: 10,
-        },
-        pressed && { opacity: 0.7 },
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel="Download Pro Tools companion"
-    >
-      <Ionicons name="cloud-download" size={18} color={Colors.gradientMid} />
-      <View style={{ flex: 1 }}>
-        <Text style={{ color: Colors.textPrimary, fontFamily: 'Inter_700Bold', fontSize: 14 }}>
-          Pro Tools connection
-        </Text>
-        <Text style={{ color: Colors.textTertiary, fontFamily: 'Inter_500Medium', fontSize: 12, marginTop: 2 }}>
-          Explore the desktop connection and setup guide.
-        </Text>
-      </View>
-      <Ionicons name="chevron-forward" size={16} color={Colors.textTertiary} />
+  const [expanded, setExpanded] = useState(false);
+  return <View style={!embedded && styles.group}>
+    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded }} aria-expanded={expanded}
+      accessibilityHint={summary} onPress={() => setExpanded(previous => !previous)}
+      style={({ pressed }) => [styles.groupHeader, embedded && styles.inlineHeader, pressed && styles.settingRowPressed]}>
+      <Ionicons name={icon} size={embedded ? 16 : 21} color={embedded ? Colors.textSecondary : Colors.gradientMid} />
+      <View style={styles.settingCopy}><Text style={embedded ? styles.inlineTitle : styles.groupTitle}>{title}</Text>
+        {!!summary && <Text style={styles.groupSummary}>{summary}</Text>}</View>
+      <Ionicons name={expanded ? 'chevron-up' : 'chevron-forward'} size={16} color={Colors.textTertiary} />
     </Pressable>
-  );
-}
-
-function ProjectsLinkRow({ sectionPadding }: { sectionPadding: number }) {
-  return (
-    <Pressable
-      onPress={() => router.push('/projects')}
-      style={({ pressed }) => [
-        {
-          marginHorizontal: sectionPadding,
-          marginTop: 12,
-          padding: 14,
-          borderRadius: 14,
-          backgroundColor: Colors.surface,
-          borderWidth: 1,
-          borderColor: Colors.borderGlass,
-          flexDirection: 'row' as const,
-          alignItems: 'center' as const,
-          gap: 10,
-        },
-        pressed && { opacity: 0.7 },
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel="Open projects"
-    >
-      <Ionicons name="people" size={18} color={Colors.gradientMid} />
-      <View style={{ flex: 1 }}>
-        <Text style={{ color: Colors.textPrimary, fontFamily: 'Inter_700Bold', fontSize: 14 }}>
-          Studio projects
-        </Text>
-        <Text style={{ color: Colors.textTertiary, fontFamily: 'Inter_500Medium', fontSize: 12, marginTop: 2 }}>
-          Invite your band, share takes, vote on keepers.
-        </Text>
-      </View>
-      <Ionicons name="chevron-forward" size={16} color={Colors.textTertiary} />
-    </Pressable>
-  );
+    {expanded && <View style={styles.groupBody}>{children}</View>}
+  </View>;
 }
 
 function AdminLinkRow({ sectionPadding }: { sectionPadding: number }) {
@@ -350,11 +266,12 @@ export default function ProfileScreen() {
     updateSettings,
     sessions,
     songs,
+    isLoading,
     activeSong,
     updateSong,
     setActiveSong,
   } = useApp();
-  const [choice,setChoice]=useState<'language'|'accent'|null>(null);
+  const [resource, setResource] = useState<'practice' | 'help' | null>(null);
   const [learningError,setLearningError]=useState('');
   const [syncingLyrics, setSyncingLyrics] = useState(false);
   const [syncChanges, setSyncChanges] = useState<LyricsSyncChange[]>([]);
@@ -378,8 +295,7 @@ export default function ProfileScreen() {
     variant: 'info',
   });
 
-  const sectionPadding=responsive.contentPadding;
-  const contentMaxWidth=responsive.contentMaxWidth;
+  const wide = responsive.width >= 900;
   const apiBaseUrl = useMemo(() => getApiUrl(), []);
   const lyricsSyncConfig = useMemo(() => resolveLyricsSyncConfig(), []);
   const lyricsSyncFilterLabel = useMemo(() => {
@@ -409,7 +325,7 @@ export default function ProfileScreen() {
         console.warn('Failed to open URL:', url, error);
         setToast({
           visible: true,
-          message: 'Unable to open link on this device.',
+          message: 'Kunne ikke åpne lenken på denne enheten.',
           variant: 'error',
         });
       }
@@ -436,18 +352,16 @@ export default function ProfileScreen() {
   }, []);
 
   const totalDuration=sessions.reduce((sum,item)=>sum+(Number.isFinite(item.duration)?Math.max(0,item.duration):0),0);
-  const languages=['English','Norwegian','Swedish','Danish','Finnish','Icelandic','Spanish','French','German','Italian','Portuguese','Japanese','Korean'];
-  const accents=['US','UK','AU','Standard'];
   const formatDuration = (secs: number) => {
     const h = Math.floor(secs / 3600);
     const m = Math.floor((secs % 3600) / 60);
-    if (h > 0) return `${h}h ${m}m`;
-    return secs<60?`${Math.floor(secs)}s`:`${m}m`;
+    if (h > 0) return `${h} t ${m} min`;
+    return secs<60?`${Math.floor(secs)} s`:`${m} min`;
   };
 
   const formatSyncTime = useCallback((timestamp: number | null) => {
     if (!timestamp || !Number.isFinite(timestamp)) {
-      return 'Never';
+      return 'Aldri';
     }
     return new Date(timestamp).toLocaleString();
   }, []);
@@ -495,7 +409,7 @@ export default function ProfileScreen() {
         setLastLyricsSyncAt(Date.now());
         setToast({
           visible: true,
-          message: `Lyrics synced. No remote lyric drafts found (${lyricsSyncFilterLabel}).`,
+          message: `Ingen delte tekstutkast (${lyricsSyncFilterLabel}).`,
           variant: 'info',
         });
         return;
@@ -635,32 +549,19 @@ export default function ProfileScreen() {
       setSyncChanges(changes);
       setLastLyricsSyncAt(Date.now());
 
-      if (changed > 0) {
-        setToast({
-          visible: true,
-          message:
-            `Synced latest lyrics. ${changed} change${changed === 1 ? '' : 's'} since last session.` +
-            (ambiguous > 0
-              ? ` ${ambiguous} draft${ambiguous === 1 ? '' : 's'} skipped due to duplicate local song titles.`
-              : ''),
-          variant: 'success',
-        });
-      } else {
-        setToast({
-          visible: true,
-          message:
-            'Synced latest lyrics. No changes since last session.' +
-            (ambiguous > 0
-              ? ` ${ambiguous} draft${ambiguous === 1 ? '' : 's'} skipped due to duplicate local song titles.`
-              : ''),
-          variant: 'info',
-        });
-      }
+      const skipped = ambiguous ? ` Hoppet over ${ambiguous} utkast med flere treff på tittel.` : '';
+      setToast({
+        visible: true,
+        message: changed
+          ? `Sangtekstene er hentet. ${changed} ${changed === 1 ? 'låt er oppdatert' : 'låter er oppdatert'}.${skipped}`
+          : `Sangtekstene er hentet. Ingen nye endringer.${skipped}`,
+        variant: changed ? 'success' : 'info',
+      });
     } catch (error) {
       console.error('Lyrics sync failed:', error);
       setToast({
         visible: true,
-        message: 'Lyrics sync failed. Check API connection and key.',
+        message: 'Kunne ikke hente sangtekstene. Sjekk tilkoblingen og prøv igjen.',
         variant: 'error',
       });
     } finally {
@@ -694,7 +595,7 @@ export default function ProfileScreen() {
         typeof rawRecommendations !== 'object' ||
         Array.isArray(rawRecommendations)
       ) {
-        setLearningRecommendations(null);setLearningError('Practice suggestions are unavailable. Try again later.');
+        setLearningRecommendations(null);setLearningError('Øvingsforslag er utilgjengelige. Prøv igjen senere.');
         return;
       }
 
@@ -740,7 +641,7 @@ export default function ProfileScreen() {
         practicePlan,
       });
     } catch {
-      setLearningError('Could not load practice suggestions. Please try again.');
+      setLearningError('Kunne ikke hente øvingsforslag. Prøv igjen.');
     } finally {
       setLearningLoading(false);
     }
@@ -756,104 +657,47 @@ export default function ProfileScreen() {
     [syncChanges]
   );
 
-  return <View style={[styles.container,{paddingTop:insets.top}]}>
-    <Toast visible={toast.visible} message={toast.message} variant={toast.variant??'info'}
-      sound={toast.variant==='success'&&toast.message.startsWith('Synced latest lyrics.')?'lyricsUpdated':'none'}
-      onHide={()=>setToast(current=>({...current,visible:false}))}/>
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{paddingBottom:Math.max(insets.bottom,20)+110}}>
-      <View style={{width:'100%',maxWidth:contentMaxWidth,alignSelf:'center',paddingHorizontal:sectionPadding,gap:14}}>
-        <View style={styles.profileHeader}>
-          <Image source={require('@/assets/images/profile-studio-controls-amber-v1.jpg')} style={styles.profileArt} accessible={false}/>
-          <View style={styles.settingCopy}><Text accessibilityRole="header" style={styles.profileTitle}>Profile</Text><Text style={styles.profileSubtitle}>Your voice. Your way of working.</Text></View>
-        </View>
-        <AccountSection horizontalMargin={0}/>
-        <View style={styles.localSummary}>
-          <Text accessibilityRole="header" style={styles.preferenceTitle}>On this device</Text>
-          <View style={styles.localStats}>
-            {[{label:'Songs',value:songs.length},{label:'Takes',value:sessions.length},{label:'Recorded',value:formatDuration(totalDuration)}].map(item=><View key={item.label} style={styles.statItem}><Text style={styles.statValue}>{item.value}</Text><Text style={styles.statLabel}>{item.label}</Text></View>)}
-          </View>
-          <Text style={styles.modeHint}>Local songs and recordings are separate from shared studio projects.</Text>
-        </View>
-        <Text accessibilityRole="header" style={styles.menuHeading}>Make it yours</Text>
-        <ProfileGroup title="Voice & language" summary={`${settings.language} · ${settings.accentGoal} · ${settings.feedbackIntensity} feedback`} icon="mic-outline">
-          <View style={styles.settingsCard}>
-            <SettingRow icon="globe" label="Language" value={settings.language} onPress={()=>setChoice('language')} accessibilityHint="Choose the language you practice in"/>
-            <View style={styles.divider}/><SettingRow icon="mic" label="Accent Goal" value={settings.accentGoal} onPress={()=>setChoice('accent')} accessibilityHint="Choose your pronunciation practice target"/>
-          </View>
-          <Text style={styles.modeHint}>These are practice settings. They do not change the app language.</Text>
-          <Preference title="Feedback intensity" hint="Choose how much feedback appears during practice.">
-            <SegmentedControl<FeedbackIntensity> options={[{key:'low',label:'Low'},{key:'medium',label:'Medium'},{key:'high',label:'High'}]} value={settings.feedbackIntensity} onChange={v=>updateSettings({feedbackIntensity:v})}/>
-          </Preference>
-          <Preference title="Guidance voice" hint="Used by mindfulness guidance. A producer’s session warmup can have its own recorded voice.">
-            <SegmentedControl<NarrationVoice> options={[{key:'female',label:'Female'},{key:'male',label:'Male'}]} value={settings.narrationVoice} onChange={v=>updateSettings({narrationVoice:v})}/>
-          </Preference>
-        </ProfileGroup>
-        <ProfileGroup title="Recording & timing" summary={`${settings.countIn?settings.countIn+'-beat count-in':'No count-in'} · ${settings.lyricsFollowSpeed} lyric tracking`} icon="options-outline">
-          {CLOUD_PRACTICE_ANALYSIS_ENABLED&&<Preference title="Cloud practice analysis" hint="Optional. When enabled, recordings, lyrics and practice history are sent to EaseVerse for analysis. Transcription may use OpenAI. Turn it off to keep new local takes out of cloud analysis. Sharing a studio take is a separate action.">
-            <Pressable accessibilityRole="switch" accessibilityLabel="Cloud practice analysis"
-              accessibilityState={{checked:settings.cloudAnalysisEnabled===true}}
-              {...(Platform.OS==='web'?{'aria-checked':settings.cloudAnalysisEnabled===true}:{})}
-              onPress={()=>updateSettings({cloudAnalysisEnabled:settings.cloudAnalysisEnabled!==true})}
-              style={{minHeight:48,padding:14,borderRadius:12,backgroundColor:Colors.surface}}>
-              <Text style={{color:Colors.textPrimary}}>{settings.cloudAnalysisEnabled?'On — cloud analysis enabled':'Off — local practice only'}</Text>
-            </Pressable>
-          </Preference>}
-          <Preference title="Live recognition" hint={settings.liveMode==='stability'?'Waits for more confident recognition before advancing.':'Updates sooner; recognition may be less certain.'}>
-            <SegmentedControl<LiveMode> options={[{key:'stability',label:'Stability'},{key:'speed',label:'Speed'}]} value={settings.liveMode} onChange={v=>updateSettings({liveMode:v})}/>
-          </Preference>
-          <Preference title="Lyrics follow speed" hint="How quickly the highlighted word advances in live tracking.">
-            <SegmentedControl<LyricsFollowSpeed> options={[{key:'slow',label:'Slow'},{key:'normal',label:'Normal'},{key:'fast',label:'Fast'}]} value={settings.lyricsFollowSpeed} onChange={v=>updateSettings({lyricsFollowSpeed:v})}/>
-          </Preference>
-          <Preference title="Count-in" hint="Uses the BPM set on your song.">
-            <SegmentedControl options={[{key:'0',label:'None'},{key:'2',label:'2 beats'},{key:'4',label:'4 beats'}]} value={String(settings.countIn)} onChange={v=>updateSettings({countIn:Number(v) as 0|2|4})}/>
-          </Preference>
-          <Preference title="Metronome vibration" hint="Vibration is available on supported devices.">
-            <SegmentedControl options={[{key:'off',label:'Click only'},{key:'on',label:'Click + Vibrate'}]} value={settings.metronomeHaptics?'on':'off'} onChange={v=>updateSettings({metronomeHaptics:v==='on'})}/>
-          </Preference>
-          <SettingRow icon="activity" label="EasePocket" value="Timing practice" onPress={()=>router.push('/easepocket')} accessibilityHint="Opens the timing practice tools"/>
-        </ProfileGroup>
-        <ProfileGroup title="Studio & lyrics" summary="Sound Room projects, shared lyrics and Pro Tools" icon="people-outline">
-          {AUTH_CONFIGURED&&<ProjectsLinkRow sectionPadding={0}/>}
-          <CompanionLinkRow sectionPadding={0}/>
-          <Text style={styles.modeHint}>Signing in gives access to shared studio material. It does not automatically upload your local recordings.</Text>
-          <Text accessibilityRole="header" style={styles.preferenceTitle}>Lyrics Sync</Text>
+  const studio = <>
+    <AccountSection>
+      <ProfileGroup embedded title="Delte sangtekster" icon="sync-outline">
+          <Text accessibilityRole="header" style={styles.preferenceTitle}>Hent delte sangtekster</Text>
           <View style={styles.settingsCard}>
             <SettingRow
               icon="refresh-cw"
-              label="Sync Latest Lyrics"
-              value={syncingLyrics ? 'Syncing...' : 'Run now'}
+              label="Synkroniser sangtekster"
+              value={syncingLyrics ? 'Henter …' : 'Hent nå'}
               onPress={syncingLyrics ? undefined : handleSyncLatestLyrics}
-              accessibilityHint="Pulls latest collaborative lyric drafts and compares with last synced session"
+              accessibilityHint="Henter nye tekstutkast og viser endringer siden sist"
             />
             <View style={styles.divider} />
             <SettingRow
               icon="clock"
-              label="Last Synced"
+              label="Sist synkronisert"
               value={formatSyncTime(lastLyricsSyncAt)}
             />
             <View style={styles.divider} />
             <SettingRow
               icon="git-merge"
-              label="Changes Since Last Session"
+              label="Endrede låter siden sist"
               value={String(syncSummary.changed)}
             />
             {syncingLyrics && (
               <View style={styles.syncingRow}>
                 <ActivityIndicator size="small" color={Colors.gradientStart} />
-                <Text style={styles.syncingText}>Fetching latest drafts and calculating differences...</Text>
+                <Text style={styles.syncingText}>Henter utkast og sammenligner sangtekstene …</Text>
               </View>
             )}
           </View>
 
           {syncSummary.unmatched > 0 && (
             <Text style={styles.modeHint}>
-              {syncSummary.unmatched} remote draft{syncSummary.unmatched === 1 ? '' : 's'} could not be matched to a local song.
+              {syncSummary.unmatched} utkast mangler en tilsvarende lokal låt.
             </Text>
           )}
 
           {syncSummary.ambiguous > 0 && (
             <Text style={styles.modeHint}>
-              {syncSummary.ambiguous} remote draft{syncSummary.ambiguous === 1 ? '' : 's'} skipped because duplicate local song titles caused ambiguous matching.
+              Hoppet over {syncSummary.ambiguous} utkast fordi flere lokale låter har samme tittel.
             </Text>
           )}
 
@@ -861,7 +705,7 @@ export default function ProfileScreen() {
             <View style={styles.ambiguousList}>
               {ambiguousMatches.map((item) => (
                 <Text key={item.externalTrackId} style={styles.ambiguousItem}>
-                  - {item.title} ({item.externalTrackId}) matched {item.candidateCount} local songs.
+                  - {item.title} ({item.externalTrackId}) har {item.candidateCount} mulige lokale treff.
                 </Text>
               ))}
             </View>
@@ -869,12 +713,12 @@ export default function ProfileScreen() {
 
           {(syncSummary.changed > 0 || syncSummary.unchanged > 0) && (
             <Text style={styles.modeHint}>
-              Last sync: {syncSummary.changed} changed, {syncSummary.unchanged} unchanged, {syncSummary.ambiguous} skipped (ambiguous), {syncSummary.unmatched} unmatched.
+              Sist hentet · {syncSummary.changed} endret, {syncSummary.unchanged} uendret, {syncSummary.ambiguous} med flere treff og {syncSummary.unmatched} uten treff.
             </Text>
           )}
 
           <Text style={styles.modeHint}>
-            Active filters: {lyricsSyncFilterLabel}.
+            Aktive filtre: {lyricsSyncFilterLabel}.
           </Text>
 
           {sortedSyncChanges.length > 0 && (
@@ -886,8 +730,8 @@ export default function ProfileScreen() {
                     <Text style={styles.diffStats}>+{change.addedLines} / -{change.removedLines}</Text>
                   </View>
                   <Text style={styles.diffMeta}>
-                    Source: {change.externalTrackId}
-                    {change.updatedAt ? ` • Updated ${new Date(change.updatedAt).toLocaleString()}` : ''}
+                    Kilde: {change.externalTrackId}
+                    {change.updatedAt ? ` · Oppdatert ${new Date(change.updatedAt).toLocaleString()}` : ''}
                   </Text>
                   <View style={styles.diffLines}>
                     {change.lines.map((line, index) => (
@@ -907,7 +751,7 @@ export default function ProfileScreen() {
                       </Text>
                     ))}
                     {change.isTruncated && (
-                      <Text style={styles.diffTruncated}>...more lines changed</Text>
+                      <Text style={styles.diffTruncated}>… flere linjer er endret</Text>
                     )}
                   </View>
                 </View>
@@ -915,18 +759,37 @@ export default function ProfileScreen() {
             </View>
           )}
 
-        </ProfileGroup>
-        <ProfileGroup title="Practice suggestions" summary="Find words and phrases to work on next" icon="sparkles-outline">
-          <Text style={styles.modeHint}>Request suggestions from your recent practice when you want them.</Text>
-          <SettingRow icon="refresh-cw" label="Refresh Recommendations" value={learningLoading?'Loading…':'Run now'} onPress={learningLoading?undefined:()=>void handleRefreshLearning()}/>
-          {learningLoading&&<ActivityIndicator accessibilityLabel="Loading practice suggestions" color={Colors.gradientMid}/>}
+      </ProfileGroup>
+    </AccountSection>
+    <ProfileGroup title="Pro Tools" summary="CreatorHub Review Console · AAX" icon="git-network-outline">
+      <Text style={styles.aboutText}>Produsenten kobler låten til riktig Sound Room i CreatorHub Review Console (AAX) i Pro Tools og velger hvilken miks som skal deles.</Text>
+      <Text style={styles.aboutText}>Åpne den personlige invitasjonen fra produsenten for å lytte til miksen og gi tilbakemelding i Sound Room.</Text>
+    </ProfileGroup>
+    {AUTH_CONFIGURED && isSignedIn && <ProfileGroup title="Bruk og administrasjon" summary="Forbruk og kontotilgang" icon="bar-chart-outline">
+      <AdminLinkRow sectionPadding={0} /><CostDashboardCard horizontalMargin={0} />
+    </ProfileGroup>}
+  </>;
+  const resources = <View style={styles.resourcePanel}>
+    <Text accessibilityRole="header" style={styles.panelHeading}>Verktøy og hjelp</Text>
+    <View style={[styles.resourceButtons, responsive.width > 600 && styles.resourceButtonsWide]}>
+      {([['practice', 'Øvingsforslag', 'activity'], ['help', 'Hjelp og personvern', 'shield']] as const).map(([key, title, icon]) =>
+        <Pressable key={key} accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: resource === key }} aria-expanded={resource === key}
+          onPress={() => setResource(current => current === key ? null : key)} style={styles.resourceButton}>
+          <Feather name={icon} color={Colors.gradientMid} size={17} /><Text style={styles.resourceLabel}>{title}</Text>
+          <Feather name={resource === key ? 'chevron-up' : 'chevron-right'} color={Colors.textTertiary} size={15} />
+        </Pressable>)}
+    </View>
+    {resource === 'practice' && <View style={styles.details}>
+          <Text style={styles.modeHint}>Hent forslag til ord og fraser fra de siste øvingene dine.</Text>
+          <SettingRow icon="refresh-cw" label="Hent øvingsforslag" value={learningLoading?'Henter …':'Hent nå'} onPress={learningLoading?undefined:()=>void handleRefreshLearning()}/>
+          {learningLoading&&<ActivityIndicator accessibilityLabel="Henter øvingsforslag" color={Colors.gradientMid}/>}
           {!!learningError&&<Text accessibilityRole="alert" style={styles.errorText}>{learningError}</Text>}
-          {learningRecommendations&&!learningRecommendations.focusWords.length&&!learningRecommendations.practicePlan.length&&<Text style={styles.modeHint}>No suggestions yet. Save a take and try again.</Text>}
+          {learningRecommendations&&!learningRecommendations.focusWords.length&&!learningRecommendations.practicePlan.length&&<Text style={styles.modeHint}>Ingen forslag ennå. Lagre et opptak og prøv igjen.</Text>}
           {learningRecommendations && (
             <View style={styles.learningCard}>
               {learningRecommendations.focusWords.length > 0 && (
                 <View style={styles.learningBlock}>
-                  <Text style={styles.learningTitle}>Priority words</Text>
+                  <Text style={styles.learningTitle}>Ord å øve på</Text>
                   <View style={styles.learningTagRow}>
                     {learningRecommendations.focusWords.map((word) => (
                       <View key={word} style={styles.learningTag}>
@@ -939,7 +802,7 @@ export default function ProfileScreen() {
 
               {learningRecommendations.globalChallengeWords.length > 0 && (
                 <View style={styles.learningBlock}>
-                  <Text style={styles.learningTitle}>Global challenge words</Text>
+                  <Text style={styles.learningTitle}>Vanlige utfordringer</Text>
                   <Text style={styles.learningHint}>
                     {learningRecommendations.globalChallengeWords.join(', ')}
                   </Text>
@@ -948,7 +811,7 @@ export default function ProfileScreen() {
 
               {learningRecommendations.practicePlan.length > 0 && (
                 <View style={styles.learningBlock}>
-                  <Text style={styles.learningTitle}>Next drills</Text>
+                  <Text style={styles.learningTitle}>Neste øvelser</Text>
                   {learningRecommendations.practicePlan.map((item, index) => (
                     <Text key={`${item.title}-${index}`} style={styles.learningPlanLine}>
                       {index + 1}. {item.title} - {item.reason}
@@ -959,70 +822,71 @@ export default function ProfileScreen() {
             </View>
           )}
 
-        </ProfileGroup>
-        <ProfileGroup title="Help & privacy" summary="Quick tour, app information and your data" icon="help-circle-outline">
-          <Text accessibilityRole="header" style={styles.preferenceTitle}>How To Use</Text>
+    </View>}
+    {resource === 'help' && <View style={styles.details}>
+          <Text accessibilityRole="header" style={styles.preferenceTitle}>Slik bruker du EaseVerse</Text>
           <HowToUseEaseVerse onNavigate={route=>router.push(route)}/>
           <View style={styles.aboutCard}>
-            <Text style={styles.aboutTitle}>EaseVerse</Text><Text style={styles.aboutText}>Write lyrics, capture vocal ideas and work with your producer through Sound Room.</Text>
-            <Text style={styles.modeHint}>Version {Constants.expoConfig?.version??'Unknown'}</Text>
+            <Text style={styles.aboutTitle}>EaseVerse</Text><Text style={styles.aboutText}>Skriv tekster, ta opp vokal og samarbeid med produsenten i Sound Room.</Text>
+            <Text style={styles.modeHint}>Versjon {Constants.expoConfig?.version??'Unknown'}</Text>
           </View>
-          <SettingRow icon="shield" label="Privacy Policy" value="Read" onPress={handleOpenPrivacy}/>
-          <SettingRow icon="trash-2" label="Delete account & data" value="View request options" onPress={handleOpenAccountDeletion} accessibilityHint="Opens information about requesting deletion; no data is deleted here"/>
-          <ProfileGroup title="Technical details" summary="Service address and API documents" icon="code-slash-outline">
+          <SettingRow icon="shield" label="Personvern" value="Les" onPress={handleOpenPrivacy}/>
+          <SettingRow icon="trash-2" label="Slett konto og data" value="Se alternativer" onPress={handleOpenAccountDeletion} accessibilityHint="Viser hvordan du kan be om sletting"/>
+          <ProfileGroup title="Tekniske detaljer" summary="Tjenesteadresse og API-dokumentasjon" icon="code-slash-outline">
             <SettingRow icon="globe" label="API Server" value={apiHost||'Unknown'}/>
             <SettingRow icon="link" label="API Catalog" value="Open" onPress={handleOpenApiCatalog}/>
             <SettingRow icon="file-text" label="OpenAPI Spec" value="Open" onPress={handleOpenOpenApiJson}/>
           </ProfileGroup>
-        </ProfileGroup>
-        {AUTH_CONFIGURED&&isSignedIn&&<ProfileGroup title="Usage & administration" summary="Usage details and authorized account tools" icon="bar-chart-outline">
-          <AdminLinkRow sectionPadding={0}/><CostDashboardCard horizontalMargin={0}/>
-        </ProfileGroup>}
+    </View>}
+  </View>;
+
+  return <View style={styles.container}>
+    <Toast visible={toast.visible} message={toast.message} variant={toast.variant ?? 'info'}
+      sound={toast.variant === 'success' ? 'lyricsUpdated' : 'none'} onHide={() => setToast(current => ({ ...current, visible: false }))} />
+    <ScrollView contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 96 }}>
+      <View style={[styles.shell, { paddingHorizontal: responsive.contentPadding }]}>
+        <StudioHero title="Min profil" eyebrow="På denne enheten" imagePlacement="right" image={require('@/assets/images/profile-studio-controls-amber-v1.jpg')}>
+          <View style={styles.stats}>
+            {[['Egne låter', songs.length], ['Lagrede opptak', sessions.length], ['Innspilt tid', formatDuration(totalDuration)]].map(([label, value], index) =>
+              <View key={label} style={[styles.stat, wide && styles.statWide, index > 0 && styles.nextStat]}>
+                <Text style={styles.statValue}>{isLoading ? '–' : value}</Text><Text style={styles.statLabel}>{label}</Text>
+              </View>)}
+          </View>
+        </StudioHero>
+        <StudioColumns primaryFlex={2.45} primary={<>
+          {isLoading ? <ActivityIndicator accessibilityLabel="Laster innstillinger" color={Colors.gradientMid} /> : <ProfilePreferences settings={settings} update={updateSettings} />}
+          {wide && resources}
+        </>} secondary={studio} />
+        {!wide && resources}
       </View>
     </ScrollView>
-    <Modal visible={choice!==null} transparent animationType="fade" onRequestClose={()=>setChoice(null)}>
-      <View style={styles.modalOverlay}><View style={styles.choiceDialog} accessibilityViewIsModal>
-        <Text accessibilityRole="header" style={styles.groupTitle}>{choice==='language'?'Practice language':'Accent goal'}</Text>
-        <ScrollView>{(choice==='language'?languages:accents).map(value=>{
-          const selected=value===(choice==='language'?settings.language:settings.accentGoal);
-          return <Pressable key={value} accessibilityRole="radio" accessibilityLabel={value} accessibilityState={{checked:selected}} aria-checked={selected}
-            onPress={()=>{updateSettings(choice==='language'?{language:value}:{accentGoal:value});setChoice(null);}}
-            style={[styles.choiceRow,selected&&styles.segmentActive]}>
-            <Text style={styles.preferenceTitle}>{value}</Text><Ionicons name={selected?'radio-button-on':'radio-button-off'} size={22} color={selected?Colors.gradientMid:Colors.textTertiary}/>
-          </Pressable>;
-        })}</ScrollView>
-        <Pressable onPress={()=>setChoice(null)} accessibilityRole="button" style={styles.choiceCancel}><Text style={styles.preferenceTitle}>Cancel</Text></Pressable>
-      </View></View>
-    </Modal>
   </View>;
 }
 
 const styles = StyleSheet.create({
-  profileHeader:{flexDirection:'row',alignItems:'center',gap:14,paddingVertical:20},profileArt:{width:58,height:58,borderRadius:18},profileTitle:{fontSize:30,lineHeight:38,color:Colors.textPrimary,fontFamily:'Inter_700Bold'},profileSubtitle:{fontSize:12,lineHeight:19,color:Colors.textTertiary},
-  settingCopy:{flex:1,minWidth:0,gap:3},menuHeading:{fontSize:18,color:Colors.textPrimary,fontFamily:'Inter_600SemiBold',marginTop:8},
-  group:{borderRadius:18,borderWidth:1,borderColor:Colors.borderGlass,backgroundColor:Colors.surface,overflow:'hidden'},
-  groupHeader:{minHeight:82,padding:16,flexDirection:'row',alignItems:'center',gap:12},groupIcon:{width:36,height:36,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:Colors.accentSubtle},groupTitle:{fontSize:16,lineHeight:23,color:Colors.textPrimary,fontFamily:'Inter_600SemiBold'},groupSummary:{fontSize:12,lineHeight:18,color:Colors.textTertiary},groupBody:{padding:14,paddingTop:4,gap:18},
-  preference:{gap:10},preferenceTitle:{fontSize:14,lineHeight:21,color:Colors.textPrimary,fontFamily:'Inter_600SemiBold'},localSummary:{padding:18,borderRadius:18,backgroundColor:Colors.surfaceGlass,borderWidth:1,borderColor:Colors.borderGlass,gap:14},localStats:{flexDirection:'row',gap:12},
-  errorText:{fontSize:13,lineHeight:20,color:Colors.dangerUnderline},modalOverlay:{flex:1,justifyContent:'center',backgroundColor:'rgba(0,0,0,0.72)',padding:20},choiceDialog:{maxHeight:'85%',width:'100%',maxWidth:420,alignSelf:'center',padding:20,borderRadius:22,backgroundColor:Colors.surface,borderWidth:1,borderColor:Colors.borderGlass,gap:16},choiceRow:{minHeight:48,padding:12,flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderRadius:10,gap:8},choiceCancel:{minHeight:48,justifyContent:'center',alignItems:'center',borderWidth:1,borderColor:Colors.borderGlass,borderRadius:12},
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  statItem: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-  },
-  statValue: {
-    color: Colors.textPrimary,
-    fontSize: 22,
-    fontFamily: 'Inter_700Bold',
-  },
-  statLabel: {
-    color: Colors.textTertiary,
-    fontSize: 12,
-    fontFamily: 'Inter_500Medium',
-  },
+  shell: { width: '100%', maxWidth: 1310, alignSelf: 'center', paddingTop: 18, gap: 16 },
+  container: { flex: 1, backgroundColor: Colors.background },
+  settingCopy: { flex: 1, minWidth: 0, gap: 3 },
+  group: { borderRadius: 12, borderWidth: 1, borderColor: '#2d2e38', backgroundColor: '#15171f' },
+  groupHeader: { minHeight: 66, padding: 15, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  inlineHeader: { paddingHorizontal: 0, minHeight: 47, paddingVertical: 7, gap: 9 },
+  inlineTitle: { fontFamily: 'Inter_500Medium', fontSize: 13, color: '#edeae6' },
+  groupTitle: { fontSize: 16, lineHeight: 23, color: Colors.textPrimary, fontFamily: 'Inter_600SemiBold' },
+  groupSummary: { fontSize: 12, lineHeight: 18, color: Colors.textTertiary },
+  groupBody: { padding: 12, paddingTop: 2, gap: 12 },
+  preferenceTitle: { fontSize: 14, lineHeight: 21, color: Colors.textPrimary, fontFamily: 'Inter_600SemiBold' },
+  errorText: { fontSize: 13, lineHeight: 20, color: Colors.dangerUnderline },
+  stats: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', rowGap: 6, marginTop: 4 },
+  stat: { gap: 2 }, statWide: { flexDirection: 'row', alignItems: 'baseline', gap: 7 },
+  nextStat: { paddingLeft: 10, marginLeft: 10, borderLeftWidth: 1, borderColor: '#675448' },
+  statValue: { fontSize: 17, fontFamily: 'Inter_600SemiBold', color: '#fff1df' },
+  statLabel: { fontSize: 11, lineHeight: 16, color: '#d3c9c0' },
+  resourcePanel: { borderWidth: 1, borderColor: '#2d2e38', backgroundColor: '#15171f', borderRadius: 12, padding: 16, gap: 14 },
+  panelHeading: { fontSize: 19, fontFamily: 'Inter_600SemiBold', letterSpacing: -.55, color: '#f2efe9' },
+  resourceButtons: { gap: 9 }, resourceButtonsWide: { flexDirection: 'row' },
+  resourceButton: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 46, borderWidth: 1, borderColor: '#32333e', borderRadius: 8, paddingHorizontal: 12 },
+  resourceLabel: { flex: 1, color: '#e9e7e3', fontSize: 13, fontFamily: 'Inter_500Medium' },
+  details: { gap: 12 },
   settingsCard: {
     backgroundColor: Colors.surface,
     borderRadius: 14,
@@ -1085,36 +949,6 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: Colors.borderGlass,
     marginLeft: 60,
-  },
-  segmented: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
-    padding: 3,
-    borderWidth: 1,
-    borderColor: Colors.borderGlass,
-  },
-  segment: {
-    flex: 1,
-    paddingVertical: 12,
-    minHeight:48,
-    paddingHorizontal:4,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segmentActive: {
-    backgroundColor: Colors.accentSubtle,
-    borderWidth: 1,
-    borderColor: Colors.accentBorder,
-  },
-  segmentText: {
-    color: Colors.textTertiary,
-    fontSize: 14,
-    fontFamily: 'Inter_500Medium',
-  },
-  segmentTextActive: {
-    color: Colors.gradientStart,
   },
   modeHint: {
     color: Colors.textTertiary,

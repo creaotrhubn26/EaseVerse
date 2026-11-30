@@ -15,32 +15,39 @@ async function setup(page:any,takes:any[]=[]){
  });
  await page.addInitScript(({takes}:any)=>{if(!localStorage.getItem('qa-fixture-loaded')){localStorage.setItem('@lyricflow_sessions',JSON.stringify(takes));localStorage.setItem('qa-fixture-loaded','1');}},{takes});
  await page.goto('/sessions');
- const intro=page.getByRole('button',{name:'Skip intro',exact:true});await expect(intro).toBeVisible();await intro.click();await expect(intro).toHaveCount(0);
  await expect(page.getByTestId('sessions-local-count')).toBeVisible();
 }
 for(const width of [320,390,768,1440]){
  test(`Sessions empty and library actions fit ${width}px`,async({page})=>{
   await page.setViewportSize({width,height:900});await setup(page);
-  const first=page.getByRole('button',{name:'Go to Sing to record your first take',exact:true});await first.scrollIntoViewIfNeeded();await expect(first).toBeVisible();
+  const first=page.getByRole('button',{name:'Spill inn ditt første opptak',exact:true});await first.scrollIntoViewIfNeeded();await expect(first).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.screenshot({path:`outputs/warmup-fal-20261020/sessions-empty-${width}.png`,fullPage:true});
   await first.click();await expect(page.getByTestId('record-button')).toHaveCount(0);
-  await page.evaluate(takes=>localStorage.setItem('@lyricflow_sessions',JSON.stringify(takes)),fixture);await page.goto('/sessions');await expect(page.getByRole('button',{name:'Skip intro',exact:true})).toBeVisible();await page.getByRole('button',{name:'Skip intro',exact:true}).click();await expect(page.getByRole('button',{name:'Skip intro',exact:true})).toHaveCount(0);
-  await expect(page.getByTestId('sessions-local-count')).toHaveText('3 takes · on this device');
-  await page.getByRole('button',{name:'Filter by Lyrics match',exact:true}).click();
-  await expect(page.getByRole('button',{name:/^Open session/})).toHaveText([/QA verse/,/QA chorus/,/QA memo/]);
-  const search=page.getByRole('textbox',{name:'Search your recordings',exact:true});await search.fill('VERSE');await expect(page.getByRole('button',{name:/^Open session/})).toHaveCount(1);await page.getByRole('button',{name:'Clear recording search',exact:true}).click();
-  await page.getByRole('button',{name:'Filter by Favorites',exact:true}).click();await page.getByRole('button',{name:'Remove QA chorus from favorites',exact:true}).click();await expect(page.getByText('No favorites yet',{exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Show all recordings',exact:true}).click();
-  await page.getByRole('button',{name:'Delete recording QA memo',exact:true}).click();await expect(page.getByText('Delete this recording?',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Keep recording',exact:true}).click();await expect(page.getByRole('button',{name:'Open session QA memo',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Delete recording QA memo',exact:true}).click();await page.getByRole('button',{name:'Confirm delete recording',exact:true}).click();await expect(page.getByRole('button',{name:'Open session QA memo',exact:true})).toHaveCount(0);
-  await page.reload();await expect(page.getByRole('button',{name:'Skip intro',exact:true})).toBeVisible();await page.getByRole('button',{name:'Skip intro',exact:true}).click();await expect(page.getByRole('button',{name:'Skip intro',exact:true})).toHaveCount(0);await expect(page.getByTestId('sessions-local-count')).toHaveText('2 takes · on this device');await expect(page.getByRole('button',{name:'Add QA chorus to favorites',exact:true})).toBeVisible();
+  await page.evaluate(takes=>localStorage.setItem('@lyricflow_sessions',JSON.stringify(takes)),fixture);await page.goto('/sessions');
+  await expect(page.getByTestId('sessions-local-count')).toHaveText('3 opptak · på denne enheten');
+  await page.getByRole('button',{name:'Velg opptak QA chorus',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'QA chorus',exact:true})).toBeInViewport();
+  await expect(page.getByRole('button',{name:'Spill av valgt opptak',exact:true})).toBeInViewport();
+  await page.getByRole('button',{name:'Velg opptak QA memo',exact:true}).click();
+  await page.getByRole('button',{name:'Teksttreff',exact:true}).click();
+  await expect(page.getByRole('button',{name:/^Velg opptak /})).toHaveText([/QA verse/,/QA chorus/,/QA memo/]);
+  const search=page.getByRole('textbox',{name:'Søk i opptak',exact:true});await search.fill('VERSE');await expect(page.getByRole('button',{name:/^Velg opptak /})).toHaveCount(1);await page.getByRole('button',{name:'Tøm søk',exact:true}).click();
+  await page.getByRole('button',{name:'Favoritter',exact:true}).click();await page.getByRole('button',{name:'Fjern favoritt QA chorus',exact:true}).click();await expect(page.getByText('Ingen favoritter ennå',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Vis alle opptak',exact:true}).click();
+  await page.getByRole('button',{name:'Slett valgt opptak',exact:true}).click();await expect(page.getByText('Slette dette opptaket?',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Behold opptaket',exact:true}).click();await expect(page.getByRole('button',{name:'Velg opptak QA memo',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Slett valgt opptak',exact:true}).click();await page.getByRole('button',{name:'Bekreft sletting',exact:true}).click();await expect(page.getByRole('button',{name:'Velg opptak QA memo',exact:true})).toHaveCount(0);
+  await page.reload();await expect(page.getByTestId('sessions-local-count')).toHaveText('2 opptak · på denne enheten');await expect(page.getByRole('button',{name:'Favoritt QA chorus',exact:true})).toBeVisible();
   await page.screenshot({path:`outputs/warmup-fal-20261020/sessions-library-${width}.png`,fullPage:true});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  });
 }
 test('recording playback, keyboard seek and pause when leaving review',async({page})=>{
- await setup(page,fixture);await page.getByRole('button',{name:'Open session QA verse',exact:true}).click();
+ await setup(page,fixture);await page.getByRole('button',{name:'Spill av QA verse',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'QA verse',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Pause valgt opptak',exact:true})).toBeVisible();
+ const repeat=page.getByRole('button',{name:'Gjenta opptaket',exact:true});await repeat.click();await expect(repeat).toHaveAttribute('aria-pressed','true');
+ await page.getByRole('button',{name:'Åpne opptaksdetaljer',exact:true}).click();
  const play=page.getByRole('button',{name:'Play session audio',exact:true});await expect(play).toBeEnabled();await play.click();await expect(page.getByRole('button',{name:'Pause session audio',exact:true})).toBeVisible();
  const timeline=page.getByLabel('Playback position',{exact:true});await expect.poll(async()=>Number(await timeline.getAttribute('aria-valuenow'))).toBeGreaterThan(0.2);
  await page.getByRole('button',{name:'Pause session audio',exact:true}).click();await expect(play).toBeVisible();
@@ -58,14 +65,14 @@ test('studio recordings remain separate, keyboard disclosure and retry recover f
   if(path==='/api/takes'){attempts++;return route.fulfill(attempts===1?{status:503,json:{error:'Studio unavailable'}}:{json:{takes:[]}});}
   return route.fulfill({status:404,json:{error:'Not in this synthetic UI test'}});
  });
- await page.goto('/sessions');const intro=page.getByRole('button',{name:'Skip intro',exact:true});await expect(intro).toBeVisible();await intro.click();await expect(intro).toHaveCount(0);
+ await page.goto('/sessions');
  const studio=page.getByRole('button',{name:'Studio takes',exact:true});await expect(studio).toHaveAttribute('aria-expanded','false');await studio.focus();await page.keyboard.press('Enter');await expect(studio).toHaveAttribute('aria-expanded','true');
  await page.getByRole('button',{name:'Retry loading studio takes',exact:true}).click();await expect(page.getByRole('button',{name:'Retry loading studio takes',exact:true})).toHaveCount(0);await expect.poll(()=>attempts).toBe(2);
- await expect(page.getByTestId('sessions-local-count')).toHaveText('0 takes · on this device');
+ await expect(page.getByTestId('sessions-local-count')).toHaveText('0 opptak · på denne enheten');
  await studio.focus();await page.keyboard.press('Space');await expect(studio).toHaveAttribute('aria-expanded','false');
 });
 test('missing audio remains disabled instead of suggesting playable media',async({page})=>{
- await setup(page,[{...fixture[0],recordingUri:undefined}]);await page.getByRole('button',{name:'Open session QA chorus',exact:true}).click();await expect(page.getByRole('button',{name:'Play session audio',exact:true})).toBeDisabled();await expect(page.getByText('Audio not saved for this session.',{exact:true})).toBeVisible();
+ await setup(page,[{...fixture[0],recordingUri:undefined}]);await expect(page.getByRole('button',{name:'Spill av valgt opptak',exact:true})).toBeDisabled();await page.getByRole('button',{name:'Åpne opptaksdetaljer',exact:true}).click();await expect(page.getByRole('button',{name:'Play session audio',exact:true})).toBeDisabled();await expect(page.getByText('Audio not saved for this session.',{exact:true})).toBeVisible();
 });
 
 
@@ -90,7 +97,7 @@ for (const width of [320, 390]) {
    if(url.pathname==='/api/takes/vote')return route.fulfill({json:{agree:0,disagree:0,votes:[],myVote:null}});
    return route.fulfill({status:404,json:{error:'Not part of this isolated fixture'}});
   });
-  await page.goto('/sessions');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
+  await page.goto('/sessions');
   await page.getByRole('button',{name:'Studio takes',exact:true}).click();
   const failure=page.getByRole('alert').filter({hasText:'Could not load recording details'});
   await expect(failure).toContainText('503');
@@ -119,11 +126,11 @@ test('expired studio access leaves a persistent sign-in explanation',async({page
   if(url.pathname==='/api/takes')return route.fulfill(expire?{status:401,json:{error:'Session expired'}}:{status:503,json:{error:'Temporary studio failure'}});
   return route.fulfill({status:404,json:{error:'Not part of this isolated fixture'}});
  });
- await page.goto('/sessions');await page.getByRole('button',{name:'Skip intro',exact:true}).click();await page.getByRole('button',{name:'Studio takes',exact:true}).click();
+ await page.goto('/sessions');await page.getByRole('button',{name:'Studio takes',exact:true}).click();
  expire=true;await page.getByRole('button',{name:'Retry loading studio takes',exact:true}).click();
  await expect(page.getByRole('alert')).toContainText('Sign in to open your private studio recordings.');
  await expect(page.getByRole('button',{name:'Sign in to open studio recordings',exact:true})).toBeVisible();
- await expect(page.getByRole('heading',{name:'Your recordings',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Mine opptak',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Sign in to open studio recordings',exact:true}).click();
  await expect(page.getByText('CreatorHub login is temporarily unavailable',{exact:true})).toBeVisible();
 });
@@ -150,7 +157,6 @@ for (const language of ['English', 'Norwegian']) {
    const wav=Buffer.alloc(44+48000*2*2);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(48000,24);wav.writeUInt32LE(96000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40);
    await page.route('https://audio.example.invalid/**',route=>route.fulfill({contentType:'audio/wav',body:wav}));
    await page.goto('/booth/private-track-identifier?projectId=qa-project&takeId=take-2');
-   const intro=page.getByRole('button',{name:'Skip intro',exact:true});await expect(intro).toBeVisible();await intro.click();await expect(intro).toHaveCount(0);
    const title=page.getByTestId('booth-session-title');
    await expect(title).toHaveText(projectName);
    await expect(page.getByTestId('booth-session-song')).toHaveText(`${en?'Song':'Sang'}: ${songTitle}`);

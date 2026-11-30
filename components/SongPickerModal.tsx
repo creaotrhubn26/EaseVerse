@@ -21,6 +21,7 @@ interface SongPickerModalProps {
   activeSongId?: string;
   onSelect: (song: Song) => void;
   onClose: () => void;
+  onNew?: () => void;
 }
 
 function formatDate(ts: number): string {
@@ -35,7 +36,7 @@ function firstLyricLine(lyrics: string): string {
   return line || 'No lyric lines yet';
 }
 
-export default function SongPickerModal({ visible, songs, activeSongId, onSelect, onClose }: SongPickerModalProps) {
+export default function SongPickerModal({ visible, songs, activeSongId, onSelect, onClose, onNew }: SongPickerModalProps) {
   const [search, setSearch] = useState('');
   const responsive = useResponsiveLayout();
   const isDesktopFullscreen = responsive.isWeb && responsive.tier >= 5;
@@ -93,7 +94,7 @@ export default function SongPickerModal({ visible, songs, activeSongId, onSelect
           {!isDesktopFullscreen && <View style={styles.handle} accessible={false} />}
           <View style={styles.header}>
             <View style={styles.headerTextWrap}>
-              <Text style={styles.title} accessibilityRole="header">Select Song</Text>
+              <Text style={styles.title} accessibilityRole="header">{onNew?'Låtbibliotek':'Select Song'}</Text>
               <Text style={styles.subtitle}>
                 {normalizedSearch ? `${resultCountLabel} found` : `Recent first · ${songCountLabel}`}
               </Text>
@@ -110,18 +111,20 @@ export default function SongPickerModal({ visible, songs, activeSongId, onSelect
             </Pressable>
           </View>
 
+          {onNew && <Pressable onPress={onNew} accessibilityRole="button" accessibilityLabel="Ny låt" style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:8}}>
+            <Ionicons name="add" size={20} color={Colors.gradientMid}/><Text style={{color:Colors.gradientMid}}>Ny låt</Text></Pressable>}
           <View style={styles.searchWrap}>
             <Ionicons name="search" size={searchIconSize} color={Colors.textTertiary} />
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder="Search title or genre"
+              placeholder={onNew?'Søk etter låt eller sjanger':'Search title or genre'}
               placeholderTextColor={Colors.textTertiary}
               style={styles.searchInput}
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType="search"
-              accessibilityLabel="Search songs"
+              accessibilityLabel={onNew?'Søk etter låt':'Search songs'}
               accessibilityHint="Filters songs by title or genre"
             />
             {search.length > 0 && (

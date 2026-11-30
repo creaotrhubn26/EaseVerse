@@ -131,8 +131,8 @@ function CompInner() {
   const [previewDuration, setPreviewDuration] = useState<number | null>(null);
 
   const [exporting, setExporting] = useState(false);
-  const [sendingToCompanion, setSendingToCompanion] = useState(false);
-  const [companionStatus, setCompanionStatus] = useState<string | null>(null);
+  const [uploadingComp, setUploadingComp] = useState(false);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
 
   async function renderCurrentPlan() {
     setError(null);
@@ -142,10 +142,10 @@ function CompInner() {
     return buildCompBuffer(segments, data.takes, take => resolveCompSourceUrl(take, token));
   }
 
-  async function handleSendToCompanion() {
+  async function handleUploadComp() {
     if (segments.length === 0 || !comp) return;
-    setSendingToCompanion(true);
-    setCompanionStatus(null);
+    setUploadingComp(true);
+    setExportStatus(null);
     try {
       const buffer = await renderCurrentPlan();
       const wav = bufferToWavBlob(buffer);
@@ -153,13 +153,13 @@ function CompInner() {
       const filename = `${safeName}-comp.wav`;
       const token = await getToken();
       await uploadCompExport({ compId: comp.id, filename, blob: wav, token });
-      setCompanionStatus(
-        "Sent — the companion will drop it into your Pro Tools Audio Files folder within a few seconds.",
+      setExportStatus(
+        "WAV-filen er lagret i prosjektet.",
       );
     } catch (err) {
       setError((err as Error).message);
     } finally {
-      setSendingToCompanion(false);
+      setUploadingComp(false);
     }
   }
 
@@ -364,15 +364,15 @@ function CompInner() {
               <Text style={styles.previewBtnText}>{exporting ? "Exporting…" : "Export WAV"}</Text>
             </Pressable>
             <Pressable
-              onPress={handleSendToCompanion}
-              disabled={sendingToCompanion}
-              style={[styles.previewBtn, sendingToCompanion && { opacity: 0.5 }]}
+              onPress={handleUploadComp}
+              disabled={uploadingComp}
+              style={[styles.previewBtn, uploadingComp && { opacity: 0.5 }]}
               accessibilityRole="button"
-              accessibilityLabel="Send comp to Pro Tools companion"
+              accessibilityLabel="Lagre comp som WAV i prosjektet"
             >
               <Ionicons name="send" size={12} color={Colors.gradientStart} />
               <Text style={styles.previewBtnText}>
-                {sendingToCompanion ? "Sending…" : "Send to Pro Tools"}
+                {uploadingComp ? "Lagrer…" : "Lagre WAV i prosjektet"}
               </Text>
             </Pressable>
           </>
@@ -389,7 +389,7 @@ function CompInner() {
       </View>
 
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-      {companionStatus ? <Text style={styles.companionStatus}>{companionStatus}</Text> : null}
+      {exportStatus ? <Text style={styles.exportStatus}>{exportStatus}</Text> : null}
 
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <Text style={styles.sectionLabel}>Comp plan ({segments.length} segment{segments.length === 1 ? "" : "s"})</Text>
@@ -660,7 +660,7 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     fontSize: 10,
   },
-  companionStatus: {
+  exportStatus: {
     color: Colors.successUnderline,
     fontFamily: "Inter_600SemiBold",
     fontSize: 12,

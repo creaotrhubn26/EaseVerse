@@ -3,6 +3,7 @@ import { test, expect, type Page } from '@playwright/test';
 async function seedSong(page: Page, baseURL: string) {
   await page.goto(baseURL);
   await page.evaluate(() => {
+    localStorage.setItem('@easeverse/studio-intro-v2', '1');
     localStorage.setItem('@lyricflow_songs', JSON.stringify([{
       id: 'persistent-audio-song', title: 'Restart test', lyrics: 'Hold the tone',
       sections: [], genre: 'pop', createdAt: 1, updatedAt: 1,
@@ -10,12 +11,12 @@ async function seedSong(page: Page, baseURL: string) {
     localStorage.setItem('@lyricflow_settings', JSON.stringify({ cloudAnalysisEnabled: false, countIn: 0 }));
   });
   await page.reload();
-  await page.getByRole('button', { name: 'Skip intro', exact: true }).click();
+  await expect(page.getByTestId('record-button')).toBeVisible();
 }
 
 async function captureTake(page: Page) {
   await page.getByTestId('record-button').click();
-  await expect(page.getByTestId('stop-button')).toBeVisible();
+  await expect(page.getByTestId('stop-button')).toBeEnabled();
   // A take must last at least three seconds before the artist can keep it.
   await expect(page.getByText('0:03', { exact: true }).first()).toBeVisible({ timeout: 12_000 });
   await page.getByTestId('stop-button').click();
@@ -70,9 +71,9 @@ test('saved microphone audio survives a browser process restart and is removed w
     await expect(page.getByRole('button', { name: 'Pause session audio', exact: true })).toBeVisible();
     await expect(page.getByText('0:01', { exact: true }).first()).toBeVisible();
     await page.goto(new URL('/sessions', origin).href);
-    await page.getByRole('button', { name: 'Delete recording ' + take.title, exact: true }).first().click();
-    await page.getByRole('button', { name: 'Confirm delete recording' }).click();
-    await expect(page.getByTestId('sessions-local-count')).toContainText('0 takes');
+    await page.getByRole('button', { name: 'Slett valgt opptak', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Bekreft sletting' }).click();
+    await expect(page.getByTestId('sessions-local-count')).toContainText('0 opptak');
     await expect.poll(() => readStoredBlobCount(page)).toBe(0);
   } finally {
     await context.close();
@@ -93,9 +94,9 @@ test('a short take remains playable after reload if IndexedDB is unavailable', a
   await page.reload();
   await expect(page.getByRole('button', { name: 'Play session audio', exact: true })).toBeEnabled();
   await page.goto(new URL('/sessions', baseURL).href);
-  await page.getByRole('button', { name: 'Delete recording ' + take.title, exact: true }).first().click();
-  await page.getByRole('button', { name: 'Confirm delete recording' }).click();
-  await expect(page.getByTestId('sessions-local-count')).toContainText('0 takes');
+  await page.getByRole('button', { name: 'Slett valgt opptak', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Bekreft sletting' }).click();
+  await expect(page.getByTestId('sessions-local-count')).toContainText('0 opptak');
 });
 
 
@@ -120,11 +121,11 @@ test('metadata write failure allows retry and failed deletion preserves playable
 
   await page.goto(new URL('/sessions', baseURL).href);
   await page.evaluate(() => sessionStorage.setItem('qa-refuse-metadata', '1'));
-  await page.getByRole('button', { name: /^Delete recording Restart test/ }).first().click();
-  await page.getByRole('button', { name: 'Confirm delete recording' }).click();
-  await expect(page.getByText('Could not remove this recording. Please try again.')).toBeVisible();
-  await expect(page.getByTestId('sessions-local-count')).toContainText('1 take');
+  await page.getByRole('button', { name: 'Slett valgt opptak' }).first().click();
+  await page.getByRole('button', { name: 'Bekreft sletting' }).click();
+  await expect(page.getByText('Kunne ikke slette opptaket. Prøv igjen.')).toBeVisible();
+  await expect(page.getByTestId('sessions-local-count')).toContainText('1 opptak');
   expect(await readStoredBlobCount(page)).toBe(1);
-  await page.getByRole('button', { name: /^Open session Restart test/ }).click();
+  await page.getByRole('button', { name: 'Åpne opptaksdetaljer' }).click();
   await expect(play).toBeEnabled();
 });

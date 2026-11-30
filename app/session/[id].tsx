@@ -385,6 +385,15 @@ export default function SessionReviewScreen() {
               </Text>
             )}
           </View>
+          {!!session.markers?.length && <View style={{flexDirection:'row', flexWrap:'wrap', gap:8}}>
+            {session.markers.map((seconds, index) => <Pressable key={index} accessibilityRole="button"
+              accessibilityLabel={`Hopp til markør ${index + 1}, ${formatDuration(seconds)}`}
+              disabled={!canPlayRecording || !playerStatus.isLoaded} style={[styles.trimMarkBtn, { minHeight: 44 }]}
+              onPress={() => { void player.seekTo(seconds).catch(() => setPlaybackError('Kunne ikke hoppe til markøren.')); }}>
+              <Ionicons name="flag-outline" size={16} color={Colors.gradientMid}/>
+              <Text style={styles.trimMarkText}>{formatDuration(seconds)}</Text>
+            </Pressable>)}
+          </View>}
           {canPlayRecording && !playerStatus.isLoaded && !playbackError && <Text style={styles.waveformHintText}>Loading recording…</Text>}
           {!!playbackError && <View>
             <Text accessibilityRole="alert" style={styles.waveformHintText}>{playbackError}</Text>

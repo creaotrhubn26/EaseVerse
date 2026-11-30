@@ -16,7 +16,7 @@ interface LiveLyricsCanvasProps {
   isListening?: boolean;
 }
 
-function AnimatedWord({ text, state }: { text: string; state: WordState }) {
+function AnimatedWord({ text, state, activeLine }: { text: string; state: WordState; activeLine: boolean }) {
   const underlineWidth = useSharedValue(0);
   const underlineOpacity = useSharedValue(0);
 
@@ -69,8 +69,9 @@ function AnimatedWord({ text, state }: { text: string; state: WordState }) {
           styles.word,
           {
             opacity: getTextOpacity(),
-            fontFamily: 'Inter_500Medium',
-            fontSize: 25,
+            fontFamily: activeLine ? 'Inter_600SemiBold' : 'Inter_400Regular',
+            color: activeLine ? '#FFD0A7' : Colors.textSecondary,
+            fontSize: activeLine ? 21 : 17,
           },
         ]}
       >
@@ -97,7 +98,7 @@ function AnimatedLine({ line, isActive }: { line: LyricLine; isActive: boolean }
       {isActive && <View style={styles.nowGuide} />}
       <View style={styles.wordsRow}>
         {line.words.map(word => (
-          <AnimatedWord key={word.id} text={word.text} state={word.state} />
+          <AnimatedWord key={word.id} text={word.text} state={word.state} activeLine={isActive} />
         ))}
       </View>
     </View>
@@ -105,9 +106,9 @@ function AnimatedLine({ line, isActive }: { line: LyricLine; isActive: boolean }
 }
 
 export default function LiveLyricsCanvas({ lines, activeLineIndex, isListening = false }: LiveLyricsCanvasProps) {
-  const hasActiveLine = isListening && activeLineIndex >= 0;
+  const hasActiveLine = activeLineIndex >= 0;
   const visibleStart = hasActiveLine ? Math.max(0, activeLineIndex - 1) : 0;
-  const visibleEnd = hasActiveLine ? Math.min(lines.length, activeLineIndex + 3) : lines.length;
+  const visibleEnd = hasActiveLine ? Math.min(lines.length, Math.max(4, activeLineIndex + 3)) : lines.length;
   const visibleLines = lines.slice(visibleStart, visibleEnd);
 
   return (
@@ -128,15 +129,12 @@ export default function LiveLyricsCanvas({ lines, activeLineIndex, isListening =
 
 const styles = StyleSheet.create({
   canvas: {
-    backgroundColor: Colors.surfaceGlassLyrics,
-    borderWidth: 1,
-    borderColor: Colors.borderGlass,
-    borderRadius: 20,
-    paddingVertical: 20,
+    backgroundColor: Colors.surface,
+    paddingVertical: 12,
     paddingHorizontal: 18,
     minHeight: 160,
     justifyContent: 'center',
-    gap: 14,
+    gap: 3,
   },
   sectionLabel: { color: Colors.gradientMid, fontSize: 12, lineHeight: 18, letterSpacing: 1.2,
     fontFamily: 'Inter_600SemiBold', textTransform: 'uppercase', paddingLeft: 12 },
@@ -153,12 +151,12 @@ const styles = StyleSheet.create({
     borderRadius: 1.5,
     position: 'absolute',
     left: 0,
-    opacity: 0.5,
+    opacity: 1,
   },
   wordsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    columnGap: 5,
     flex: 1,
   },
   wordContainer: {
@@ -166,7 +164,7 @@ const styles = StyleSheet.create({
   },
   word: {
     color: Colors.textPrimary,
-    lineHeight: 36,
+    lineHeight: 29,
     letterSpacing: 0.3,
   },
   underline: {

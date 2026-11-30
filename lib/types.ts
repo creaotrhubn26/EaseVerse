@@ -33,6 +33,7 @@ export interface Song {
   title: string;
   lyrics: string;
   sections: SongSection[];
+  writingNote?: string;
   genre: GenreId;
   bpm?: number;
   createdAt: number;
@@ -52,12 +53,15 @@ export interface Session {
   id: string;
   songId?: string;
   genre?: GenreId;
+  bpm?: number;
   title: string;
   duration: number;
   date: number;
   recordingUri?: string;
   /** For web captures, session.id is the durable audio key. The blob URI is document-local. */
   recordingStorage?: 'indexeddb';
+  /** Cue positions in seconds of recorded audio (pause time excluded). */
+  markers?: number[];
   tags: string[];
   favorite: boolean;
   insights: SessionInsight;

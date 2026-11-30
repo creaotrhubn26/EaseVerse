@@ -15,7 +15,7 @@ async function openTake(page:Page,score:(route:any)=>Promise<void>){
   if(path==='/api/v1/session-score')return score(route);
   return route.fulfill({status:404,json:{error:'Outside isolated UI fixture'}});
  });
- await page.goto('/session/qa-analysis');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
+ await page.goto('/session/qa-analysis');
  await expect(page.getByTestId('practice-analysis-panel')).toBeVisible();
 }
 test('manual cloud analysis requires a separate confirmation and saves a genuine text comparison across reload',async({page})=>{

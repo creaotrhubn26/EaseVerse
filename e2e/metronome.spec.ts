@@ -53,10 +53,10 @@ test('Sing metronome remains audible through count-in and recording and stops wh
     localStorage.setItem('@lyricflow_songs',JSON.stringify([{id:'metro-qa',title:'Metro QA',lyrics:'Hold the tone',sections:[],genre:'pop',bpm:120,createdAt:1,updatedAt:1}]));
   });
   await page.goto('/');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
-  await page.getByRole('button',{name:'Metronome',exact:true}).click();
+  await page.getByRole('switch',{name:'Metronom',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>(window as any).__metronomeAudio[0]?.starts.length||0)).toBeGreaterThan(2);
   await page.getByTestId('record-button').click();
-  await expect(page.getByTestId('stop-button')).toBeVisible({timeout:15000});
+  await expect(page.getByTestId('stop-button')).toBeEnabled({timeout:15000});
   const state=await page.evaluate(()=>(window as any).__metronomeAudio);
   expect(state.at(-1).closed).toBe(false);
   await page.waitForTimeout(3500); // A saved take requires at least three seconds.
@@ -72,7 +72,7 @@ test('a song without BPM explains the missing tempo and stays on Sing', async ({
     localStorage.setItem('@lyricflow_songs',JSON.stringify([{id:'no-tempo-qa',title:'No tempo QA',lyrics:'Hold the tone',sections:[],genre:'pop',createdAt:1,updatedAt:1}]));
   });
   await page.goto('/');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
-  await page.getByRole('button',{name:'Metronome',exact:true}).click();
+  await page.getByRole('switch',{name:'Metronom',exact:true}).click();
   await expect(page.getByText('Your producer has not set a BPM for this song yet. Open the shared song from Sessions or contact your producer.',{exact:true})).toBeVisible();
   await expect(page.getByRole('tab',{name:'Sing tab',exact:true})).toHaveAttribute('aria-selected','true');
   await expect(page.getByTestId('record-button')).toBeVisible();
@@ -87,8 +87,7 @@ test('lyrics and Pocket show producer tempo without artist tempo editors or stor
   });
   await page.goto('/');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
   await page.getByRole('tab',{name:'Lyrics tab',exact:true}).click();
-  await page.getByRole('button',{name:'Song settings',exact:true}).click();
-  await expect(page.getByText('92.5 BPM · Set by your producer',{exact:true})).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Producer song', exact: true }).locator('..').getByText(/92\.5 BPM/)).toBeVisible();
   await expect(page.getByRole('textbox',{name:'Tempo in beats per minute',exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Tap tempo',exact:true})).toHaveCount(0);
   await page.goto('/easepocket');

@@ -64,7 +64,7 @@ export default function CreatorHubIntegrationScreen() {
         <Ionicons name="musical-notes" size={30} color={Colors.gradientStart} />
         <Text style={styles.title}>Open CreatorHub song</Text>
         <Text style={styles.body}>
-          EaseVerse will connect this song to Workspace Sound Room and Pro Tools Companion.
+          EaseVerse opens the song in its linked Workspace Sound Room. The producer shares reference mixes from CreatorHub Review Console in Pro Tools.
         </Text>
         {!isLoaded || linking ? <ActivityIndicator color={Colors.gradientStart} /> : null}
         {isLoaded && !isSignedIn ? (

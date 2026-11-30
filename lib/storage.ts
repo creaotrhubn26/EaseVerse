@@ -46,6 +46,9 @@ export async function saveInkStrokes(sessionKey: string, strokes: unknown[]): Pr
 export type DraftSession = {
   songId?: string;
   songTitle?: string;
+  genre?: Song['genre'];
+  bpm?: number;
+  markers?: number[];
   startedAt: number;
   lastUpdatedAt: number;
   transcript: string;

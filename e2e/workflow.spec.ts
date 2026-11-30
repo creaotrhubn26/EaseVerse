@@ -45,23 +45,23 @@ test('E2E workflow: Lyrics -> Sync -> Sing -> Review -> Practice Loop', async ({
 
   // Create a song locally.
   await page.goto('/lyrics');
-  await expect(page.getByPlaceholder('Song title')).toBeVisible({ timeout: 10_000 });
-  await page.getByPlaceholder('Song title').fill(songTitle);
-  await page.getByPlaceholder('Write your lyrics here...').fill(initialLyrics);
+  await expect(page.getByPlaceholder('Låttittel')).toBeVisible({ timeout: 10_000 });
+  await page.getByPlaceholder('Låttittel').fill(songTitle);
+  await page.getByPlaceholder('Skriv sangteksten her …').fill(initialLyrics);
 
   // Autosave should settle into the inline save indicator.
   const saveIndicator = page.getByTestId('lyrics-save-indicator');
   await expect(saveIndicator).toBeVisible({ timeout: 10_000 });
-  await expect(saveIndicator).toContainText('Saved', { timeout: 10_000 });
-  await expect(page.getByTestId('lyrics-last-saved')).not.toHaveText('Not saved yet');
+  await expect(saveIndicator).toContainText('Lagret lokalt', { timeout: 10_000 });
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('@lyricflow_songs') || '[]')[0]?.lyrics)).toBe(initialLyrics);
 
   // Update settings + sync in Profile.
   await page.goto('/profile');
-  await page.getByRole('button',{name:'Studio & lyrics',exact:true}).click();
-  await expect(page.getByRole('heading', { name: 'Lyrics Sync' })).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button',{name:'Delte sangtekster',exact:true}).click();
+  await expect(page.getByRole('heading', { name: 'Hent delte sangtekster' })).toBeVisible({ timeout: 10_000 });
 
   // Verify lyrics updated from sync.
-  const syncButton = page.getByRole('button', { name: /Sync Latest Lyrics/ });
+  const syncButton = page.getByRole('button', { name: /Synkroniser sangtekster/ });
   await expect(syncButton).toBeVisible({ timeout: 10_000 });
   const syncResponsePromise = page.waitForResponse((response) => {
     return (
@@ -75,11 +75,11 @@ test('E2E workflow: Lyrics -> Sync -> Sing -> Review -> Practice Loop', async ({
   const syncResponse = await syncResponsePromise;
   expect(syncResponse.ok()).toBeTruthy();
   await expect(
-    page.getByText(/Synced latest lyrics\.|Lyrics synced\. No remote lyric drafts found/)
+    page.getByText(/Sangtekstene er hentet|Ingen delte tekstutkast/)
   ).toBeVisible({ timeout: 10_000 });
 
   await page.goto('/lyrics');
-  await expect(page.getByPlaceholder('Write your lyrics here...')).toHaveValue(updatedLyrics, {
+  await expect(page.getByPlaceholder('Skriv sangteksten her …')).toHaveValue(updatedLyrics, {
     timeout: 20_000,
   });
 
@@ -89,19 +89,19 @@ test('E2E workflow: Lyrics -> Sync -> Sing -> Review -> Practice Loop', async ({
 
   await page.setViewportSize({width:320,height:568});
   await page.getByTestId('record-button').click();
-  await expect(page.getByRole('button',{name:'Pause recording',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Sett opptak på pause',exact:true})).toBeVisible();
   const stopBounds=await page.getByTestId('stop-button').boundingBox();
   expect(stopBounds).not.toBeNull();expect(stopBounds!.x).toBeGreaterThanOrEqual(0);
   expect(stopBounds!.x+stopBounds!.width).toBeLessThanOrEqual(320);
   expect(stopBounds!.y+stopBounds!.height).toBeLessThan(568);
   await expect.poll(() => page.locator('img').evaluateAll(images => images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
   await page.screenshot({path:'outputs/sing-ux-20261021/recording-320.png'});
-  await page.getByRole('button',{name:'Pause recording',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Resume recording',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Resume recording',exact:true}).click();
+  await page.getByRole('button',{name:'Sett opptak på pause',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Fortsett opptak',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Fortsett opptak',exact:true}).click();
 
   // Wait long enough to pass the 3s minimum take duration.
-  await expect(page.getByTestId('stop-button')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('stop-button')).toBeEnabled({ timeout: 10_000 });
   await page.waitForTimeout(3_800);
   await page.getByTestId('stop-button').click();
 

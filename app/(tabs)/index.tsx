@@ -1,23 +1,16 @@
 import { useAuth } from '@/lib/creatorhub-auth';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { StyleSheet, Text, View, Pressable, Platform, Image, ScrollView, type ImageSourcePropType } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View, Pressable, Platform, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { useMetronome } from '@/lib/useMetronome';
 import { validBpm } from '@/lib/tempo';
-import { useAssets } from 'expo-asset';
 import Colors from '@/constants/colors';
 import { getGenreProfile, getGenreCoachHints, getWordTipForGenre } from '@/constants/genres';
-import RecordButton from '@/components/RecordButton';
 import CoachPill from '@/components/CoachPill';
-import QualityPill from '@/components/QualityPill';
-import LiveLyricsCanvas from '@/components/LiveLyricsCanvas';
-import VUMeter from '@/components/VUMeter';
 import SongPickerModal from '@/components/SongPickerModal';
-import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { SingStartScreen } from '@/components/SingStartScreen';
 import Toast from '@/components/Toast';
 import { MicPermissionRationale } from '@/components/MicPermissionRationale';
@@ -43,41 +36,28 @@ import type { LyricLine, SignalQuality, Session, Song } from '@/lib/types';
 import { downloadBlob } from '@/lib/trim-audio';
 import { useResponsiveLayout } from '@/lib/responsive';
 
-const warmupIconSource =
-  Platform.OS === 'web'
-    ? require('@/assets/images/web/warmup-icon.web.png')
-    : require('@/assets/images/warmup-icon.png');
-const mindfulnessIconSource =
-  Platform.OS === 'web'
-    ? require('@/assets/images/web/mindfulness-icon.web.png')
-    : require('@/assets/images/mindfulness-icon.png');
-const easePocketIconSource =
-  Platform.OS === 'web'
-    ? require('@/assets/images/EasePocket.webp')
-    : require('@/assets/images/EasePocket.png');
-const recordControlIconSource = require('@/assets/images/sing-record-v1.png');
-const stopControlIconSource = require('@/assets/images/sing-stop-v1.png');
-const metronomeControlIconSource = require('@/assets/images/sing-metronome-v1.png');
-const markerControlIconSource = require('@/assets/images/sing-marker-v1.png');
-const missingTempoMessage = 'Your producer has not set a BPM for this song yet. Open the shared song from Sessions or contact your producer.';
+import { StudioColumns, StudioHero } from '@/components/StudioSurface';
+import { useStudioIntro } from '@/components/StudioIntro';
+import { SingTransport } from '@/components/SingTransport';
+import { SingWarmup } from '@/components/SingWarmup';
+import { SingDemo } from '@/components/SingDemo';
+import { SingLyricsPanel } from '@/components/SingLyricsPanel';
 
-function TransportIcon({ source, size, active, dimmed }: {
-  source: ImageSourcePropType; size: number; active: boolean; dimmed?: boolean;
-}) {
-  return <View style={[styles.transportIconShell, { width: size, height: size, opacity: dimmed ? 0.4 : 1 },
-    active && styles.transportIconActive]}>
-    <Image source={source} style={{ width: size, height: size }} resizeMode="contain" accessible={false} />
-  </View>;
-}
+const missingTempoMessage = 'Your producer has not set a BPM for this song yet. Open the shared song from Sessions or contact your producer.';
 
 export default function SingScreen() {
   const { getToken } = useAuth();
-  useAssets([recordControlIconSource, stopControlIconSource, metronomeControlIconSource, markerControlIconSource]);
-  const insets = useSafeAreaInsets();
-  const tabBarHeight = useBottomTabBarHeight();
+  const { setRecordingBusy } = useStudioIntro();
+  const [markers, setMarkers] = useState<number[]>([]);
+  const [takeSnapshot, setTakeSnapshot] = useState<{ song: Song; language: string; accentGoal: string } | null>(null);
+  const [warmupPlaying, setWarmupPlaying] = useState(false);
+  const [demoOpen, setDemoOpen] = useState(false);
   const responsive = useResponsiveLayout();
   const { activeSong, songs, sessions, setActiveSong, addSession, addSong, settings, updateSettings, updateSong } =
     useApp();
+  const studioSong = takeSnapshot?.song ?? activeSong;
+  const takeLanguage = takeSnapshot?.language ?? settings.language;
+  const takeAccentGoal = takeSnapshot?.accentGoal ?? settings.accentGoal;
   const recording = useRecording();
   const {start: startClick, stop: stopMetronome, error: metronomeError} = useMetronome();
   const [metronomePreview, setMetronomePreview] = useState(false);
@@ -85,8 +65,6 @@ export default function SingScreen() {
   const recordPressBusy = useRef(false);
   const [quality, setQuality] = useState<SignalQuality>('good');
   const [coachHint, setCoachHint] = useState<string | null>(null);
-  const [statusText, setStatusText] = useState('Ready to sing');
-  const [analysisStatus, setAnalysisStatus] = useState<string | null>(null);
   const [toast, setToast] = useState<{ visible: boolean; message: string }>(
     { visible: false, message: '' }
   );
@@ -158,39 +136,40 @@ export default function SingScreen() {
 
   const isRecording = recording.isRecording;
   const isPaused = recording.isPaused;
-  // True only while the record tab is the visible screen. Tabs stay mounted in
-  // expo-router, so without this the metronome kept ticking (and haptic-buzzing)
-  // on other tabs whenever a recording was still active in the background.
+  useEffect(() => {
+    setRecordingBusy(preparingRecording || isRecording || countInRemaining !== null || warmupPlaying || demoOpen);
+    return () => setRecordingBusy(false);
+  }, [setRecordingBusy, preparingRecording, isRecording, countInRemaining, warmupPlaying, demoOpen]);
   const screenFocused = useIsFocused();
   const duration = recording.duration;
   const pitchReading = usePitchDetection(isRecording && !isPaused);
   const vibratoReading = useVibratoDetection(pitchReading);
 
+  const draftProgress = useRef({ transcript: '', duration: 0, markers: [] as number[] });
+  useEffect(() => { draftProgress.current = { transcript: liveTranscript, duration, markers }; }, [liveTranscript, duration, markers]);
   useEffect(() => {
-    if (!isRecording) return;
-    const startedAt = Date.now() - duration * 1000;
+    if (!isRecording || !takeSnapshot) return;
+    const startedAt = Date.now();
+    const song = takeSnapshot.song;
     const interval = setInterval(() => {
+      const progress = draftProgress.current;
       void Storage.saveDraftSession({
-        songId: activeSong?.id,
-        songTitle: activeSong?.title,
-        startedAt,
-        lastUpdatedAt: Date.now(),
-        transcript: liveTranscript,
-        lyrics: activeSong?.lyrics ?? '',
-        durationSeconds: duration,
+        songId: song.id, songTitle: song.title, startedAt, lastUpdatedAt: Date.now(),
+        genre: song.genre, bpm: song.bpm, markers: progress.markers,
+        transcript: progress.transcript, lyrics: song.lyrics, durationSeconds: progress.duration,
       });
     }, 5000);
     return () => clearInterval(interval);
-  }, [isRecording, duration, liveTranscript, activeSong]);
+  }, [isRecording, takeSnapshot]);
 
-  const lyricsText = activeSong?.lyrics || '';
+  const lyricsText = studioSong?.lyrics || '';
   const lyricsLines = useMemo(
     () => lyricsText.split('\n').filter(l => l.trim()),
     [lyricsText]
   );
-  const bpmValue = validBpm(activeSong?.bpm);
+  const bpmValue = validBpm(studioSong?.bpm);
   const beatMs = bpmValue ? 60000 / bpmValue : 700;
-  const genre = activeSong?.genre || 'pop';
+  const genre = studioSong?.genre || 'pop';
   const genreProfile = useMemo(() => getGenreProfile(genre), [genre]);
   const genreHints = useMemo(() => getGenreCoachHints(genre), [genre]);
 
@@ -256,7 +235,7 @@ export default function SingScreen() {
 
   // Haptics are an optional tactile cue; the audio runs on its own native clock.
   useEffect(() => {
-    if (Platform.OS === 'web' || !settings.metronomeHaptics || !settings.metronomeEnabled ||
+    if (!settings.metronomeHaptics || !settings.metronomeEnabled ||
       !screenFocused || !isRecording || isPaused || bpmValue === null) return;
     const timer = setInterval(() => { void Haptics.selectionAsync(); }, beatMs);
     return () => clearInterval(timer);
@@ -323,7 +302,7 @@ export default function SingScreen() {
     const recognizer = liveRecognizerRef.current ?? new SpeechRecognitionCtor();
     recognizer.continuous = true;
     recognizer.interimResults = true;
-    recognizer.lang = resolveSpeechRecognitionLang(settings.language, settings.accentGoal);
+    recognizer.lang = resolveSpeechRecognitionLang(takeLanguage, takeAccentGoal);
     recognizer.onresult = (event: any) => {
       let transcript = '';
       for (let i = 0; i < event.results.length; i += 1) {
@@ -379,7 +358,7 @@ export default function SingScreen() {
         liveRecognizerActiveRef.current = false;
       }
     };
-  }, [isPaused, isRecording, settings.accentGoal, settings.language]);
+  }, [isPaused, isRecording, takeAccentGoal, takeLanguage]);
 
   useEffect(() => {
     if (isRecording && !isPaused) {
@@ -434,26 +413,6 @@ export default function SingScreen() {
   ]);
 
   useEffect(() => {
-    if (recording.error) {
-      setStatusText(recording.error);
-    } else if (countInRemaining !== null) {
-      setStatusText(`Count-in: ${countInRemaining}...`);
-    } else if (isAnalyzing) {
-      setStatusText(analysisStatus ?? 'Analyzing your take...');
-    } else if (isRecording && !isPaused) {
-      setStatusText(
-        liveTrackingSupported
-          ? 'Listening with live word tracking.'
-          : 'Listening.'
-      );
-    } else if (isPaused) {
-      setStatusText('Paused. Tap record to resume — or Stop to play it back.');
-    } else {
-      setStatusText('Ready. Tap record to start your take.');
-    }
-  }, [analysisStatus, countInRemaining, isAnalyzing, isPaused, isRecording, liveTrackingSupported, recording.error]);
-
-  useEffect(() => {
     if (!recording.error) return;
     if (recording.error === lastToastErrorRef.current) return;
     lastToastErrorRef.current = recording.error;
@@ -474,36 +433,6 @@ export default function SingScreen() {
   }, [isRecording, isPaused, recording.audioLevel, feedbackThresholds]);
 
   const recordingRedirectRef = useRef<'session' | 'practice'>('session');
-
-  const handleRestart = useCallback(async () => {
-    try {
-      await recording.stop();
-    } catch {
-      // Ignore stop errors while discarding take.
-    }
-    if (liveRecognizerRestartRef.current) {
-      clearTimeout(liveRecognizerRestartRef.current);
-      liveRecognizerRestartRef.current = null;
-    }
-    if (liveRecognizerRef.current && liveRecognizerActiveRef.current) {
-      try {
-        liveRecognizerRef.current.stop();
-      } catch {
-        // Ignore.
-      }
-      liveRecognizerActiveRef.current = false;
-    }
-    setLiveTranscript('');
-    setCoachHint(null);
-    coachHintIndexRef.current = 0;
-    setStatusText('Restarting take…');
-    void Storage.clearDraftSession();
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setTimeout(() => {
-      void handleRecordPress();
-    }, 150);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recording]);
 
   const handleStop = useCallback(async () => {
     const result = await recording.stop();
@@ -526,16 +455,15 @@ export default function SingScreen() {
     if (elapsed >= 3 && result.uri) {
       const sessionId = Storage.generateId();
       const take = {
-        id: sessionId, songId: activeSong?.id, genre,
-        title: `${activeSong?.title || 'Recording'} - Take`, duration: elapsed, date: Date.now(),
+        id: sessionId, songId: studioSong?.id, genre, bpm: bpmValue ?? undefined,
+        title: `${studioSong?.title || 'Recording'} - Take`, duration: elapsed, date: Date.now(),
         recordingUri: result.uri, tags: ['practice', genreProfile.label.toLowerCase()],
-        favorite: false, lyrics: lyricsText,
+        favorite: false, lyrics: lyricsText, markers,
         insights: { textAccuracy: 0, pronunciationClarity: 0, timingConsistency: 'low' as const, topToFix: [], analysisAvailable: false },
       };
       let audioSaved = false;
       try {
         setIsAnalyzing(true);
-        setAnalysisStatus(null);
         // Persist the original audio before optional analysis or navigation.
         const audio = await Storage.saveRecordedSession(take);
         const { recordingUri } = audio;
@@ -551,13 +479,13 @@ export default function SingScreen() {
             token: await getToken(),
             lyrics: lyricsText,
             durationSeconds: elapsed,
-            language: resolveSttLanguageCode(settings.language),
-            accentGoal: settings.accentGoal,
+            language: resolveSttLanguageCode(takeLanguage),
+            accentGoal: takeAccentGoal,
           });
           if (scored) {
             resolvedInsights = scored.insights;
             resolvedTranscript = scored.transcript;
-            resolvedAnalysis = {provider:'openai',language:settings.language,analysedAt:Date.now(),comparison:scored.comparison};
+            resolvedAnalysis = {provider:'openai',language:takeLanguage,analysedAt:Date.now(),comparison:scored.comparison};
           }
         }
 
@@ -567,7 +495,7 @@ export default function SingScreen() {
             resolvedInsights = {textAccuracy:comparison.score,pronunciationClarity:0,
               timingConsistency:'low',analysisAvailable:true,
               topToFix:comparison.wordsToCheck.map(word=>({word,reason:'Not matched in the transcript. Listen back and check this word.'}))};
-            resolvedAnalysis={provider:'browser-speech',language:settings.language,analysedAt:Date.now(),comparison};
+            resolvedAnalysis={provider:'browser-speech',language:takeLanguage,analysedAt:Date.now(),comparison};
           } catch { /* Unusable recognition leaves the take available for a manual retry. */ }
         }
 
@@ -608,7 +536,6 @@ export default function SingScreen() {
         }
       } finally {
         setIsAnalyzing(false);
-        setAnalysisStatus(null);
       }
     } else {
       setToast({
@@ -618,22 +545,25 @@ export default function SingScreen() {
     }
 
     setLiveTranscript('');
+    setMarkers([]);
+    setTakeSnapshot(null);
     setCountInRemaining(null);
   }, [
-    activeSong,
+    studioSong, bpmValue,
     getToken,
     addSession,
     genre,
     genreProfile.label,
+    markers,
     liveTranscript,
     lyricsText,
     recording,
-    settings.accentGoal,
+    takeAccentGoal,
     settings.cloudAnalysisEnabled,
-    settings.language,
+    takeLanguage,
   ]);
 
-  const handleRecordPress = async () => {
+  const handleRecordPress = async (restart = false) => {
     if (unsavedTake) {
       setToast({ visible: true, message: 'Save the previous take before recording again.' });
       return;
@@ -650,7 +580,7 @@ export default function SingScreen() {
     }
     if (recordPressBusy.current) return;
 
-    if (!isRecording) {
+    if (!isRecording || restart) {
       const isAutomatedBrowser =
         Platform.OS === 'web' &&
         typeof navigator !== 'undefined' &&
@@ -666,6 +596,12 @@ export default function SingScreen() {
         return;
       }
 
+      if (!studioSong) return;
+      const snapshot = restart && takeSnapshot ? takeSnapshot : {
+        song: { ...studioSong }, language: settings.language, accentGoal: settings.accentGoal,
+      };
+      setTakeSnapshot(snapshot);
+      let started = false;
       recordPressBusy.current = true;
       setPreparingRecording(true);
       setMetronomePreview(false);
@@ -693,12 +629,14 @@ export default function SingScreen() {
 
       if (cancelCountInRef.current) return;
       setCountInRemaining(null);
-      const started = await recording.start();
+      setMarkers([]);
+      started = await recording.start();
       if (!started) stopMetronome();
       } catch (error) {
         stopMetronome();
         setToast({visible:true, message:error instanceof Error ? error.message : 'Could not start recording.'});
       } finally {
+        if (!started) setTakeSnapshot(null);
         recordPressBusy.current = false;
         setPreparingRecording(false);
         setCountInRemaining(null);
@@ -708,7 +646,35 @@ export default function SingScreen() {
     }
   };
 
+  const handleRestart = async () => {
+    try {
+      await recording.stop();
+    } catch {
+      // Ignore stop errors while discarding take.
+    }
+    if (liveRecognizerRestartRef.current) {
+      clearTimeout(liveRecognizerRestartRef.current);
+      liveRecognizerRestartRef.current = null;
+    }
+    if (liveRecognizerRef.current && liveRecognizerActiveRef.current) {
+      try {
+        liveRecognizerRef.current.stop();
+      } catch {
+        // Ignore.
+      }
+      liveRecognizerActiveRef.current = false;
+    }
+    setLiveTranscript('');
+    setCoachHint(null);
+    coachHintIndexRef.current = 0;
+    void Storage.clearDraftSession();
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    await handleRecordPress(true);
+  };
+
   const handleMarker = () => {
+    if (!isRecording || isPaused) return;
+    setMarkers(previous => previous.includes(duration) ? previous : [...previous, duration]);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
@@ -717,41 +683,6 @@ export default function SingScreen() {
     const sec = s % 60;
     return `${m}:${sec.toString().padStart(2, '0')}`;
   };
-
-  const horizontalInset = responsive.contentPadding;
-  const contentMaxWidth = responsive.contentMaxWidth;
-  const sectionWrapStyle = useMemo(
-    () => ({ width: '100%' as const, maxWidth: contentMaxWidth, alignSelf: 'center' as const }),
-    [contentMaxWidth]
-  );
-  // Keep the transport reachable on compact phones; tablet size should not
-  // take space away from lyrics. The record button includes a 32px outer ring.
-  const activeTransportImageSize = isRecording ? 28 : 34;
-  const activeTransportButtonSize = 44;
-  const activeRecordButtonSize = isRecording ? 64 : 72;
-  const activeTransportGap = isRecording ? 4 : 24;
-  const recordingStageLabel = recording.error
-    ? 'Issue'
-    : countInRemaining !== null
-      ? 'Count-In'
-      : isAnalyzing
-        ? 'Analyzing'
-        : isRecording && !isPaused
-          ? 'Listening'
-          : isPaused
-            ? 'Paused'
-            : 'Ready';
-  const recordingActionHint = recording.error
-    ? 'Check microphone settings, then retry.'
-    : countInRemaining !== null
-      ? 'Tap record to cancel count-in.'
-      : isAnalyzing
-        ? 'Hold on while feedback is generated.'
-        : isRecording && !isPaused
-          ? 'Tap stop to open Session Review.'
-          : isPaused
-            ? 'Tap record to resume. To hear your take, tap Stop — it opens Session Review with playback.'
-            : 'Tap record to start a take.';
 
   const recoverTake = async (download: boolean) => {
     if (!unsavedTake || recoveringTake) return;
@@ -797,7 +728,7 @@ export default function SingScreen() {
     const now = Date.now();
     const memo: Song = {
       id: Storage.generateId(),
-      title: `Voice memo · ${new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+      title: `Vokalidé · ${new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
       lyrics: '', genre: 'pop', sections: [], createdAt: now, updatedAt: now,
     };
     addSong(memo);
@@ -844,329 +775,131 @@ export default function SingScreen() {
         />
       ) : null;
 
-  if (!activeSong && !isRecording && !isAnalyzing && countInRemaining === null) {
-    return (
-      <View style={[styles.container, { paddingTop: insets.top }]}>
-        <SingStartScreen onCaptureIdea={prepareVoiceMemo} onChooseSong={() => setShowSongPicker(true)}
-          onboarding={<>{personalSetup}{AUTH_CONFIGURED ? <StudioOnboardingChecklist /> : null}</>}
-          notices={<>{takeRecovery}{AUTH_CONFIGURED ? <WhatsNewBanner /> : null}{recoveredDraft ? (
+  const draftNotice = recoveredDraft ? (
             <View style={styles.draftBanner}>
-              <Ionicons name="time-outline" size={18} color={Colors.gradientMid} />
+              <Ionicons aria-hidden name="time-outline" size={18} color={Colors.gradientMid} />
               <View style={{flex: 1}}><Text style={styles.draftBannerTitle}>Draft recovered</Text>
                 <Text style={styles.draftBannerSubtitle}>Your last take{recoveredDraft.songTitle ? ` of “${recoveredDraft.songTitle}”` : ''} ran about {Math.round(recoveredDraft.durationSeconds)}s.</Text></View>
               <Pressable accessibilityRole="button" accessibilityLabel="Dismiss draft recovery"
                 style={{minHeight:44,minWidth:44,alignItems:'center',justifyContent:'center'}}
                 onPress={() => {void Storage.clearDraftSession();setRecoveredDraft(null);}}>
-                <Ionicons name="close" size={20} color={Colors.textSecondary} />
+                <Ionicons aria-hidden name="close" size={20} color={Colors.textSecondary} />
               </Pressable>
             </View>
-          ) : null}</>}
+          ) : null;
+
+  if (!studioSong && !isRecording && !isAnalyzing && countInRemaining === null) {
+    return (
+      <View style={styles.container}>
+        <SingStartScreen onDemo={() => setDemoOpen(true)} onCaptureIdea={prepareVoiceMemo} onChooseSong={() => setShowSongPicker(true)}
+          onboarding={<>{personalSetup}{AUTH_CONFIGURED ? <StudioOnboardingChecklist /> : null}</>}
+          notices={<>{takeRecovery}{AUTH_CONFIGURED ? <WhatsNewBanner /> : null}{draftNotice}</>}
         />
+        {demoOpen && <SingDemo onClose={() => setDemoOpen(false)}/>}
         <SongPickerModal visible={showSongPicker} songs={songs} onSelect={setActiveSong} onClose={() => setShowSongPicker(false)} />
       </View>
     );
   }
 
+  const wide = responsive.width >= 900;
+  const locked = preparingRecording || isRecording || isAnalyzing || countInRemaining !== null;
+  const switchMetronome = () => {
+    if (!bpmValue) {
+      setToast({ visible: true, message: missingTempoMessage });
+      return;
+    }
+    const enabled = !settings.metronomeEnabled;
+    updateSettings({ metronomeEnabled: enabled });
+    void Haptics.selectionAsync();
+    setMetronomePreview(enabled);
+    if (enabled) void startMetronome().catch(() => setMetronomePreview(false));
+    else stopMetronome();
+  };
+
+  const transport = <SingTransport isRecording={isRecording} isPaused={isPaused} busy={preparingRecording || isAnalyzing}
+    countIn={countInRemaining} state={recording.error ? 'Mikrofonfeil' : countInRemaining !== null ? 'Inntelling · ' + countInRemaining
+      : isAnalyzing ? 'Behandler' : isPaused ? 'På pause' : isRecording ? 'Tar opp' : 'Klar'}
+    time={formatTime(isRecording ? duration : 0)} level={recording.audioLevel} quality={quality}
+    feedback={recording.error || (isAnalyzing ? 'Lagrer opptaket …' : isPaused ? 'Fortsett opptaket, eller trykk Stopp for å høre gjennom.' : null)}
+    markerCount={markers.length} onRecord={handleRecordPress} onMarker={handleMarker} onRestart={handleRestart}
+    onStop={() => { recordingRedirectRef.current = 'session'; void handleStop(); }}
+    onPractice={() => { recordingRedirectRef.current = 'practice'; void handleStop(); }} />;
+
+  const recordingSetup = <View style={styles.panel}>
+    <View style={styles.panelHeading}><Text accessibilityRole="header" style={styles.panelTitle}>Opptaksoppsett</Text>
+      <Ionicons aria-hidden name="options-outline" size={20} color={Colors.textSecondary}/></View>
+    <Text style={styles.field}>Lydkilde</Text>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}><View style={styles.source}><Ionicons aria-hidden name="mic-outline" size={19} color={Colors.gradientMid}/><Text style={styles.label}>Mikrofon</Text></View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Prøv demolyd" disabled={locked} style={styles.heroAction}
+        onPress={() => { setMetronomePreview(false); stopMetronome(); setDemoOpen(true); }}>
+        <Ionicons aria-hidden name="musical-notes-outline" size={17} color={Colors.gradientMid}/><Text style={styles.link}>Prøv demolyd</Text></Pressable></View>
+    <Text style={styles.detail}>{recording.hasPermission ? 'Mikrofonen er tilgjengelig.' : 'Gi mikrofontilgang når du starter det første opptaket.'}</Text>
+    <View style={styles.setupLine}><Text style={styles.label}>Låttempo</Text>
+      <Text style={styles.detail}>{bpmValue ? bpmValue + ' BPM' : 'Ikke angitt'}</Text></View>
+    <View style={styles.setupLine}><Text style={styles.label}>Inntelling</Text>
+      <View style={styles.choiceRow}>{([0, 2, 4] as const).map(count => <Pressable key={count} accessibilityRole="button"
+        accessibilityLabel={count ? count + ' slag' : 'Ingen inntelling'} accessibilityState={{ selected: settings.countIn === count, disabled: locked }}
+        aria-pressed={settings.countIn === count} disabled={locked} style={[styles.beatChoice, count === settings.countIn && styles.selected]}
+        onPress={() => updateSettings({ countIn: count })}><Text style={styles.label}>{count || 'Av'}</Text></Pressable>)}</View></View>
+    <View style={styles.setupLine}><Text style={styles.label}>Metronom</Text>
+      <Pressable accessibilityRole="switch" accessibilityLabel="Metronom" accessibilityState={{ checked: !!bpmValue && settings.metronomeEnabled, disabled: locked }}
+        aria-checked={!!bpmValue && settings.metronomeEnabled} onPress={switchMetronome} disabled={locked} style={styles.switchTarget}>
+        <View style={[styles.switchTrack, bpmValue && settings.metronomeEnabled ? styles.trackOn : null]}><View style={styles.switchDot}/></View>
+      </Pressable></View>
+  </View>;
+
+  const prepare = <View style={styles.panel}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Før du synger" accessibilityState={{ expanded: showPreparation, disabled: locked }} aria-expanded={showPreparation}
+      disabled={locked} onPress={() => setShowPreparation(!showPreparation)} style={styles.panelHeading}>
+      <Ionicons aria-hidden name="pulse-outline" size={22} color={Colors.gradientMid}/><Text style={[styles.panelTitle, { flex: 1 }]}>Før du synger</Text>
+      <Ionicons aria-hidden name={showPreparation ? 'chevron-up' : 'chevron-down'} size={17} color={Colors.textSecondary}/></Pressable>
+    {showPreparation && <>
+      {([
+        ['Oppvarming', 'mic-outline', '/warmup'],
+        ['Finn fokus', 'leaf-outline', '/mindfulness'],
+        ['Timing med EasePocket', 'timer-outline', '/easepocket'],
+      ] as const).map(([title, icon, href]) => <Pressable accessibilityRole="button" accessibilityLabel={title} disabled={locked} key={href}
+        style={styles.shortcut} onPress={() => router.push(href)}>
+        <Ionicons aria-hidden name={icon} size={19} color={Colors.gradientMid}/><Text style={styles.label}>{title}</Text>
+      </Pressable>)}
+      {personalSetup}
+      {AUTH_CONFIGURED && <><StudioOnboardingChecklist/><WhatsNewBanner/></>}
+      {onboardingFlags && !onboardingFlags.postureReminderDismissed && <PostureReminder onDismiss={() => {
+        void Storage.updateOnboardingFlags({ postureReminderDismissed: true }).then(setOnboardingFlags);
+      }}/>}
+    </>}
+  </View>;
+
   return (
-    <View style={[styles.container, { paddingTop: insets.top + (Platform.OS === 'web' ? 12 : 0) }]}>
-      <Toast
-        visible={toast.visible}
-        message={toast.message}
-        variant={toast.message === missingTempoMessage ? "info" : "error"}
-        duration={toast.message === missingTempoMessage ? 8000 : 2200}
-        onHide={() => setToast((current) => ({ ...current, visible: false }))}
-      />
-      <View style={[styles.singHeader, sectionWrapStyle, { paddingHorizontal: horizontalInset }]}>
-        <Text style={styles.screenTitle}>Sing</Text>
-        <View style={styles.brandCrop}>
-          <Image source={require('@/assets/images/easeverse_logo.png')} style={styles.brandLogo}
-            resizeMode="contain" accessibilityRole="image" accessibilityLabel="EaseVerse" />
-        </View>
-      </View>
-      <ScrollView style={styles.songScroll} contentContainerStyle={styles.songScrollContent}
+    <View style={styles.container}>
+      <Toast visible={toast.visible} message={toast.message} variant={toast.message === missingTempoMessage ? 'info' : 'error'}
+        duration={toast.message === missingTempoMessage ? 8000 : 2800} onHide={() => setToast(current => ({ ...current, visible: false }))}/>
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingHorizontal: responsive.contentPadding }]}
         testID="sing-content" keyboardShouldPersistTaps="handled">
-      {takeRecovery}
-      {recoveredDraft ? (
-        <View style={styles.draftBanner}>
-          <Ionicons name="time-outline" size={16} color={Colors.gradientStart} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.draftBannerTitle}>Draft recovered</Text>
-            <Text style={styles.draftBannerSubtitle}>
-              Last take{recoveredDraft.songTitle ? ` of "${recoveredDraft.songTitle}"` : ''} ran ~{Math.round(recoveredDraft.durationSeconds)}s
-            </Text>
-          </View>
-          <Pressable
-            onPress={() => {
-              void Storage.clearDraftSession();
-              setRecoveredDraft(null);
-            }}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Dismiss draft recovery"
-          >
-            <Ionicons name="close" size={16} color={Colors.textSecondary} />
-          </Pressable>
+        <View style={styles.workspace}>
+          {takeRecovery}
+          {draftNotice}
+          <StudioHero title={studioSong?.title || 'Vokalidé'} eyebrow="Valgt låt"
+            image={require('@/assets/images/studio-preparation-amber-v1.jpg')}>
+            <View style={styles.songActions}>
+              <Text style={styles.meta}>{genreProfile.label}{bpmValue ? ' · ' + bpmValue + ' BPM' : ''}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Bytt låt" disabled={locked} style={styles.heroAction} onPress={() => setShowSongPicker(true)}>
+                <Ionicons aria-hidden name="swap-vertical" size={16} color={Colors.gradientMid}/><Text style={styles.link}>Bytt låt</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Ny vokalidé" disabled={locked || !!unsavedTake} style={styles.heroAction} onPress={prepareVoiceMemo}>
+                <Ionicons aria-hidden name="mic-outline" size={16} color={Colors.gradientMid}/><Text style={styles.link}>Ny vokalidé</Text></Pressable>
+            </View>
+          </StudioHero>
+          <StudioColumns primary={<>
+            <SingLyricsPanel key={studioSong?.id} lines={lines} liveLine={activeLineIndex}
+              followsVoice={isRecording && liveTrackingSupported && !!liveTranscript.trim()} editable={!locked} onEdit={() => setShowInlineEditor(true)}/>
+            {isRecording && !isPaused && <PitchOverlay reading={pitchReading} vibrato={vibratoReading}/>}
+            {!!coachHint && <CoachPill hint={coachHint} visible/>}
+            {wide && transport}
+          </>} secondary={<>{recordingSetup}{!locked && !demoOpen && screenFocused && <SingWarmup onPlaying={setWarmupPlaying}/>}{prepare}</>}/>
         </View>
-      ) : null}
-      <View style={[styles.songHeading, sectionWrapStyle, { paddingHorizontal: horizontalInset }]}>
-        {!isRecording && <Text style={styles.eyebrow}>YOUR SONG</Text>}
-        <Pressable style={styles.songSelector} onPress={() => setShowSongPicker(true)}
-          accessibilityRole="button" accessibilityLabel="Choose song"
-          accessibilityHint="Opens the song picker" disabled={isRecording || isAnalyzing}>
-          <Text style={[styles.songTitle, isRecording && styles.recordingSongTitle]} accessibilityRole="header">{activeSong?.title ?? 'Vocal idea'}</Text>
-          <Ionicons name="chevron-down" size={20} color={Colors.textSecondary} />
-        </Pressable>
-        {!isRecording && <View style={styles.songMeta}>
-          {activeSong ? <View style={styles.genreBadge}>
-            <Ionicons name={genreProfile.icon} size={14} color={Colors.gradientMid} />
-            <Text style={styles.genreBadgeText}>{genreProfile.label}</Text>
-          </View> : null}
-          <Pressable accessibilityRole="button" accessibilityLabel="Edit lyrics inline" testID="inline-edit-button"
-            disabled={isRecording || isAnalyzing} onPress={() => setShowInlineEditor(true)}
-            style={({ pressed }) => [styles.editLyricsBtn, pressed && { opacity: 0.6 }]}>
-            <Ionicons name="create-outline" size={18} color={Colors.textSecondary} />
-            <Text style={styles.editText}>Edit lyrics</Text>
-          </Pressable>
-        </View>}
-      </View>
-      {!isRecording && !isAnalyzing ? <View style={[sectionWrapStyle, { paddingHorizontal: horizontalInset }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Before you sing"
-          accessibilityState={{ expanded: showPreparation }}
-          {...(Platform.OS === 'web' ? { 'aria-expanded': showPreparation } : {})}
-          onPress={() => setShowPreparation(value => !value)}
-          style={styles.preparationToggle}>
-          <Ionicons name="sparkles-outline" size={20} color={Colors.gradientMid} />
-          <View style={styles.preparationCopy}><Text style={styles.preparationTitle}>Before you sing</Text>
-            <Text style={styles.preparationHint}>Warm up, focus & practice setup</Text></View>
-          <Ionicons name={showPreparation ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.textSecondary} />
-        </Pressable>
-        {showPreparation ? <View style={styles.preparationBody}>
-          <View style={styles.quickDockRow}>
-            {[
-              { title: 'Warm up', label: 'Open warm up', image: warmupIconSource, path: '/warmup' as const },
-              { title: 'Find focus', label: 'Open mindfulness', image: mindfulnessIconSource, path: '/mindfulness' as const },
-              { title: 'Timing', label: 'Open EasePocket timing trainer', image: easePocketIconSource, path: '/easepocket' as const },
-            ].map(action => <Pressable key={action.path} accessibilityRole="button" accessibilityLabel={action.label}
-              style={styles.quickDockBtn} onPress={() => router.push(action.path)}>
-              <Image source={action.image} style={styles.quickDockIcon} resizeMode="contain" accessible={false} />
-              <Text style={styles.shortcutLabel}>{action.title}</Text>
-            </Pressable>)}
-          </View>
-          {personalSetup}
-          {AUTH_CONFIGURED ? <StudioOnboardingChecklist /> : null}
-          {AUTH_CONFIGURED ? <WhatsNewBanner /> : null}
-          {!isRecording && !isAnalyzing && onboardingFlags && !onboardingFlags.postureReminderDismissed && activeSong ? (
-            <PostureReminder
-              onDismiss={() => {
-                void Storage.updateOnboardingFlags({ postureReminderDismissed: true }).then(
-                  setOnboardingFlags,
-                );
-              }}
-            />
-          ) : null}
-          <Text style={styles.preparationHint}>Tap Record when you’re ready. Stop after at least 3 seconds to listen back in Session Review.</Text>
-        </View> : null}
-      </View> : null}
-
-      <View
-        style={[
-          styles.lyricsArea,
-          sectionWrapStyle,
-          { paddingHorizontal: horizontalInset },
-        ]}
-      >
-        <View style={styles.lyricsLabelRow}><Text style={styles.eyebrow}>LYRICS</Text>
-          <Text style={styles.preparationHint}>{isRecording ? 'Follow your words' : 'Your next take starts here'}</Text></View>
-        <LiveLyricsCanvas lines={lines} activeLineIndex={activeLineIndex} isListening={isRecording} />
-      </View>
-
-      {isRecording && !isPaused ? <View style={[sectionWrapStyle, { paddingHorizontal: horizontalInset, paddingTop: 12 }]}><PitchOverlay reading={pitchReading} vibrato={vibratoReading} /></View> : null}
-      {!!coachHint && <View style={[styles.coachArea, sectionWrapStyle, { paddingHorizontal: horizontalInset }]}>
-        <CoachPill hint={coachHint} visible />
-      </View>}
       </ScrollView>
-      <View
-        style={[
-          styles.controls,
-          sectionWrapStyle,
-          {
-            paddingHorizontal: horizontalInset,
-            paddingBottom: Platform.OS === 'web' ? 8 : tabBarHeight + 8,
-          },
-        ]}
-      >
-        <View style={styles.recordingStatus} testID="sing-recording-status">
-          <View style={styles.primaryActionStateRow}>
-            <Ionicons name={isRecording && !isPaused ? 'mic' : 'mic-off-outline'} size={16}
-              color={isRecording && !isPaused ? Colors.gradientMid : Colors.textSecondary} />
-            <Text style={styles.primaryActionStateText} accessibilityLiveRegion="polite">
-              {isRecording || isAnalyzing || countInRemaining !== null || recording.error ? recordingStageLabel : 'Mic off'}
-            </Text>
-          </View>
-          {isRecording && !isPaused ? <><VUMeter isActive audioLevel={recording.audioLevel} barCount={10} /><QualityPill quality={quality} /></> : null}
-          {(isRecording || isAnalyzing) ? <Text style={styles.primaryActionTimer}>
-            {isAnalyzing ? 'Processing…' : formatTime(duration)}</Text> : null}
-        </View>
-        <Text style={styles.recordingHint} accessibilityLiveRegion="polite">
-          {recording.error ? statusText : recordingActionHint}
-        </Text>
-        <View style={[styles.transportRow, { gap: activeTransportGap }]}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.transportBtn,
-              {
-                width: activeTransportButtonSize,
-                height: activeTransportButtonSize,
-                borderRadius: Math.round(activeTransportButtonSize * 0.32),
-              },
-              pressed && styles.transportBtnPressed,
-            ]}
-            onPress={handleMarker}
-            disabled={!isRecording}
-            accessibilityRole="button"
-            accessibilityLabel="Add marker"
-            accessibilityHint="Adds a marker at the current recording time"
-            accessibilityState={{ disabled: !isRecording }}
-          >
-            <TransportIcon
-              source={markerControlIconSource}
-              size={activeTransportImageSize}
-              active={isRecording}
-              dimmed={!isRecording}
-            />
-            <Text style={styles.transportLabel}>Marker</Text>
-          </Pressable>
-
-          <RecordButton
-            isRecording={isRecording}
-            isPaused={isPaused}
-            onPress={handleRecordPress}
-            size={activeRecordButtonSize}
-            iconSource={recordControlIconSource}
-          />
-
-          {isRecording ? (
-            <>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.transportBtn,
-                  {
-                    width: activeTransportButtonSize,
-                    height: activeTransportButtonSize,
-                    borderRadius: Math.round(activeTransportButtonSize * 0.32),
-                  },
-                  pressed && styles.transportBtnPressed,
-                ]}
-                onPress={handleRestart}
-                testID="restart-button"
-                accessibilityRole="button"
-                accessibilityLabel="Restart take"
-                accessibilityHint="Discards the current take and starts a new one"
-              >
-                <Ionicons name="refresh" size={22} color={Colors.textPrimary} />
-                <Text style={styles.transportLabel}>Restart</Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.transportBtn,
-                  {
-                    width: activeTransportButtonSize,
-                    height: activeTransportButtonSize,
-                    borderRadius: Math.round(activeTransportButtonSize * 0.32),
-                  },
-                  pressed && styles.transportBtnPressed,
-                ]}
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  recordingRedirectRef.current = 'practice';
-                  void handleStop();
-                }}
-                testID="practice-from-recording-button"
-                accessibilityRole="button"
-                accessibilityLabel="Practice this part"
-                accessibilityHint="Stops recording and opens practice loop for the new session"
-              >
-                <Ionicons name="repeat" size={22} color={Colors.textPrimary} />
-                <Text style={styles.transportLabel}>Practice</Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.transportBtn,
-                  {
-                    width: activeTransportButtonSize,
-                    height: activeTransportButtonSize,
-                    borderRadius: Math.round(activeTransportButtonSize * 0.32),
-                  },
-                  pressed && styles.transportBtnPressed,
-                ]}
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                  handleStop();
-                }}
-                testID="stop-button"
-                accessibilityRole="button"
-                accessibilityLabel="Stop recording"
-                accessibilityHint="Stops recording and opens session review"
-              >
-                <TransportIcon
-                  source={stopControlIconSource}
-                  size={activeTransportImageSize}
-                  active
-                />
-                <Text style={styles.transportLabel}>Stop</Text>
-              </Pressable>
-            </>
-          ) : (
-            <Pressable
-              style={({ pressed }) => [
-                styles.transportBtn,
-                {
-                  width: activeTransportButtonSize,
-                  height: activeTransportButtonSize,
-                  borderRadius: Math.round(activeTransportButtonSize * 0.32),
-                },
-                pressed && styles.transportBtnPressed,
-              ]}
-              onPress={() => {
-                if (!bpmValue) {
-                  Haptics.selectionAsync();
-                  setToast({ visible: true, message: missingTempoMessage });
-                  return;
-                }
-
-                const next = !settings.metronomeEnabled;
-                updateSettings({ metronomeEnabled: next });
-                Haptics.selectionAsync();
-                if (next) {
-                  setMetronomePreview(true);
-                  void startMetronome().catch(() => setMetronomePreview(false));
-                } else {
-                  setMetronomePreview(false);
-                  stopMetronome();
-                }
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Metronome"
-              accessibilityHint={
-                bpmValue
-                  ? `Toggles the metronome click at ${bpmValue} BPM`
-                  : 'Explains how to choose a song with a tempo without leaving this screen'
-              }
-              accessibilityState={{ selected: settings.metronomeEnabled }}
-            >
-              <TransportIcon
-                source={metronomeControlIconSource}
-                size={activeTransportImageSize}
-                active={settings.metronomeEnabled}
-                dimmed={false}
-              />
-              <Text style={styles.transportLabel}>{bpmValue ? `${bpmValue} BPM` : 'Tempo pending'}</Text>
-            </Pressable>
-          )}
-        </View>
-      </View>
-
-
+      {!wide && <View style={styles.dock}>{transport}</View>}
+      {demoOpen && screenFocused && <SingDemo onClose={() => setDemoOpen(false)}/>}
       <SongPickerModal
         visible={showSongPicker}
         songs={songs}
@@ -1205,176 +938,32 @@ export default function SingScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  singHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  screenTitle: { color: Colors.textPrimary, fontSize: 20, fontFamily: 'Inter_700Bold' },
-  brandCrop: { width: 130, height: 38, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  brandLogo: { width: 240, height: 160, position: 'absolute' },
-  songScroll: { flex: 1 },
-  songScrollContent: { paddingTop: 12, paddingBottom: 24 },
-  songHeading: { gap: 4, paddingBottom: 14 },
-  eyebrow: { color: Colors.gradientMid, fontSize: 11, letterSpacing: 1.6, fontFamily: 'Inter_600SemiBold' },
-  recordingSongTitle: { fontSize: 18, lineHeight: 25 },
-  songMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  editText: { color: Colors.textSecondary, fontSize: 13, fontFamily: 'Inter_500Medium' },
-  preparationToggle: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 12,
-    padding: 12, borderRadius: 14, borderWidth: 1, borderColor: Colors.borderGlass, backgroundColor: Colors.surface },
-  preparationCopy: { flex: 1, gap: 3 },
-  preparationTitle: { color: Colors.textPrimary, fontSize: 14, fontFamily: 'Inter_600SemiBold' },
-  preparationHint: { color: Colors.textSecondary, fontSize: 12, lineHeight: 18 },
-  preparationBody: { gap: 12, paddingVertical: 12 },
-  shortcutLabel: { color: Colors.textPrimary, fontSize: 12, fontFamily: 'Inter_500Medium' },
-  lyricsLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  recordingStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  recordingHint: { color: Colors.textSecondary, fontSize: 12, lineHeight: 18 },
-  songSelector: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 44,
-  },
-  songTitle: {
-    color: Colors.textPrimary,
-    flex: 1,
-    fontSize: 26,
-    lineHeight: 33,
-    fontFamily: 'Inter_700Bold',
-  },
-  draftBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginHorizontal: 16,
-    marginTop: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.accentBorder,
-    zIndex: 50,
-    elevation: 6,
-  },
-  draftBannerTitle: {
-    color: Colors.textPrimary,
-    fontFamily: 'Inter_600SemiBold',
-    fontSize: 13,
-  },
-  draftBannerSubtitle: {
-    color: Colors.textTertiary,
-    fontFamily: 'Inter_500Medium',
-    fontSize: 11,
-    marginTop: 1,
-  },
-  editLyricsBtn: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    flexDirection: 'row',
-    gap: 6,
-    borderRadius: 8,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    backgroundColor: Colors.surfaceGlass,
-    borderWidth: 1,
-    borderColor: Colors.borderGlass,
-  },
-  genreBadge: {
-    borderColor: Colors.borderGlass,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  genreBadgeText: {
-    color: Colors.textSecondary,
-    fontSize: 13,
-    fontFamily: 'Inter_600SemiBold',
-  },
-  quickDockRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  quickDockBtn: {
-    flex: 1,
-    minHeight: 86,
-    padding: 8,
-    gap: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.borderGlass,
-    backgroundColor: Colors.surfaceGlass,
-    overflow: 'hidden',
-  },
-  quickDockIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-  },
-  lyricsArea: { paddingTop: 20, gap: 12 },
-  coachArea: {
-    minHeight: 40,
-    paddingHorizontal: 16,
-    marginBottom: 4,
-  },
-  controls: {
-    paddingHorizontal: 20,
-    gap: 4,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: Colors.borderGlass,
-    backgroundColor: Colors.background,
-  },
-  primaryActionStateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  primaryActionStateText: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontFamily: 'Inter_600SemiBold',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  primaryActionTimer: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontFamily: 'Inter_600SemiBold',
-  },
-  transportRow: {
-    marginBottom: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  transportBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surfaceGlass,
-    borderWidth: 1,
-    borderColor: Colors.borderGlass,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 5,
-  },
-  transportBtnPressed: {
-    transform: [{ scale: 0.96 }],
-    opacity: 0.92,
-  },
-  transportLabel: { position: 'absolute', bottom: -18, fontSize: 10, color: Colors.textSecondary, textAlign: 'center', width: 64 },
-  transportIconActive: { backgroundColor: Colors.accentSubtle, borderRadius: 8 },
-  transportIconShell: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  container: { flex: 1, minHeight: 0, backgroundColor: Colors.background },
+  scroll: { flex: 1 },
+  scrollContent: { paddingTop: 14, paddingBottom: 18 },
+  workspace: { width: '100%', maxWidth: 1210, alignSelf: 'center', gap: 15 },
+  panel: { minWidth: 0, borderRadius: 14, borderWidth: 1, borderColor: Colors.borderGlass, backgroundColor: Colors.surface, paddingHorizontal: 16, paddingBottom: 8 },
+  panelHeading: { minHeight: 52, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 9 },
+  panelTitle: { color: Colors.textPrimary, fontFamily: 'Inter_600SemiBold', fontSize: 17 },
+  field: { color: Colors.textSecondary, fontFamily: 'Inter_600SemiBold', fontSize: 12, marginBottom: 8 },
+  source: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, minHeight: 40, backgroundColor: Colors.accentSubtle, borderColor: Colors.accentBorder, borderWidth: 1, borderRadius: 8, marginBottom: 6 },
+  label: { color: Colors.textPrimary, fontSize: 13, fontFamily: 'Inter_600SemiBold' },
+  detail: { color: Colors.textTertiary, fontSize: 12, lineHeight: 18, marginVertical: 4 },
+  setupLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 51, borderTopWidth: 1, borderColor: Colors.borderGlass, marginTop: 5, gap: 5 },
+  choiceRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  beatChoice: { minWidth: 44, minHeight: 44, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  selected: { backgroundColor: Colors.accentSubtle, borderWidth: 1, borderColor: Colors.accentBorder },
+  switchTarget: { width: 48, minHeight: 44, justifyContent: 'center', alignItems: 'flex-end' },
+  switchTrack: { width: 37, height: 22, borderRadius: 12, backgroundColor: '#454248', justifyContent: 'center', paddingHorizontal: 3 },
+  trackOn: { backgroundColor: Colors.gradientMid, alignItems: 'flex-end' },
+  switchDot: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#f8eee4' },
+  songActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
+  heroAction: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 },
+  meta: { color: Colors.textSecondary, fontSize: 14 },
+  link: { color: Colors.gradientMid, fontSize: 13, fontFamily: 'Inter_600SemiBold' },
+  shortcut: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, borderTopWidth: 1, borderColor: Colors.borderGlass },
+  dock: { backgroundColor: Colors.background, paddingHorizontal: 10, paddingVertical: 5 },
+  draftBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: Colors.accentSubtle },
+  draftBannerTitle: { color: Colors.textPrimary, fontFamily: 'Inter_600SemiBold', fontSize: 14 },
+  draftBannerSubtitle: { color: Colors.textSecondary, fontSize: 12, lineHeight: 18 },
 });

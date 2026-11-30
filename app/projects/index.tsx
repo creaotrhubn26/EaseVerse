@@ -97,7 +97,7 @@ function ProjectsInner() {
         <Text style={styles.signedOutEyebrow}>CREATORHUB WORKSPACE</Text>
         <Text style={styles.signedOutTitle}>Your music projects, one login</Text>
         <Text style={styles.signedOutSubtitle}>
-          Sign in with the same CreatorHub account you use in Workspace to open projects, Sound Room reviews, and Pro Tools Companion pairing.
+          Logg inn med CreatorHub-kontoen invitasjonen ble sendt til. Her finner du prosjektene og miksene produsenten har delt i Sound Room.
         </Text>
         <Pressable
           onPress={() => router.push("/(auth)/sign-in")}

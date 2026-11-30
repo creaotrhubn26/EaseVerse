@@ -10,12 +10,13 @@ import { scaledIconSize, useResponsiveLayout } from '@/lib/responsive';
 
 interface SwipeableSessionCardProps {
   session: Session;
+  children?: React.ReactElement;
   onPress: () => void;
   onFavorite: () => void;
   onDelete: () => void;
 }
 
-export default function SwipeableSessionCard({ session, onPress, onFavorite, onDelete }: SwipeableSessionCardProps) {
+export default function SwipeableSessionCard({ session, onPress, onFavorite, onDelete, children }: SwipeableSessionCardProps) {
   const responsive = useResponsiveLayout();
   const swipeableRef = useRef<Swipeable>(null);
   const actionIconSize = scaledIconSize(14, responsive);
@@ -99,8 +100,9 @@ export default function SwipeableSessionCard({ session, onPress, onFavorite, onD
     );
   };
 
+  const content = children ?? <SessionCard session={session} onPress={onPress} onFavorite={onFavorite} onDelete={onDelete} />;
   if (Platform.OS === 'web') {
-    return <SessionCard session={session} onPress={onPress} onFavorite={onFavorite} onDelete={onDelete} />;
+    return content;
   }
   return (
     <Swipeable
@@ -111,12 +113,7 @@ export default function SwipeableSessionCard({ session, onPress, onFavorite, onD
       overshootLeft={false}
       friction={2}
     >
-      <SessionCard
-        session={session}
-        onPress={onPress}
-        onFavorite={onFavorite}
-        onDelete={onDelete}
-      />
+      {content}
     </Swipeable>
   );
 }

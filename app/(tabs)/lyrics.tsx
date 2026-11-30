@@ -1,3 +1,4 @@
+import { rememberStudioEntry } from '@/lib/studio-entry';
 import React, { useState, useCallback, useEffect, useRef, ComponentProps, useMemo } from 'react';
 import {
   StyleSheet,
@@ -18,13 +19,13 @@ import Colors from '@/constants/colors';
 import { genreList, getGenreProfile, type GenreId } from '@/constants/genres';
 import SectionCard from '@/components/SectionCard';
 import Toast from '@/components/Toast';
-import LogoHeader from '@/components/LogoHeader';
+import LyricsManuscript, { untitledManuscript } from '@/components/LyricsManuscript';
 import PencilInkLayer from '@/components/PencilInkLayer';
 import LyricsWriterStudio from '@/components/LyricsWriterStudio';
 import { useApp } from '@/lib/AppContext';
 import { isIPadLike } from '@/lib/device';
 import * as Storage from '@/lib/storage';
-import { parseSongSections } from '@/lib/lyrics-sections';
+import { parseSectionHeader, parseSongSections } from '@/lib/lyrics-sections';
 import { resolveLyricsSyncConfig } from '@/lib/collab-lyrics';
 import type { Song, SongSection } from '@/lib/types';
 import { scaledIconSize, tierValue, useResponsiveLayout } from '@/lib/responsive';
@@ -75,9 +76,6 @@ const REPEATABLE_SECTION_TYPES = new Set<SongSection['type']>([
   'bridge',
 ]);
 
-const SECTION_HEADER_PATTERN =
-  /^(verse|pre[- ]?chorus|chorus|bridge|final[- ]?chorus|intro|outro)(?:\s+(\d+))?$/i;
-
 type SectionAnchor = {
   id: string;
   label: string;
@@ -95,40 +93,7 @@ type SaveIndicatorState = 'saved' | 'saving' | 'unsaved' | 'error';
 function parseSectionHeaderToken(
   line: string
 ): { type: SongSection['type']; explicitNumber: number | null } | null {
-  let token = line.trim();
-  if (!token) {
-    return null;
-  }
-
-  if (token.startsWith('[') && token.endsWith(']')) {
-    token = token.slice(1, -1).trim();
-  }
-  token = token.replace(/[:\-]+$/, '').trim();
-
-  const match = token.match(SECTION_HEADER_PATTERN);
-  if (!match) {
-    return null;
-  }
-
-  const rawType = match[1].toLowerCase().replace(/\s+/g, '-');
-  const type =
-    rawType === 'prechorus' || rawType === 'pre-chorus'
-      ? 'pre-chorus'
-      : rawType === 'finalchorus' || rawType === 'final-chorus'
-      ? 'final-chorus'
-      : (rawType as SongSection['type']);
-
-  if (!(type in SECTION_BASE_LABELS)) {
-    return null;
-  }
-
-  const explicitNumber =
-    typeof match[2] === 'string' ? Number.parseInt(match[2], 10) : null;
-
-  return {
-    type,
-    explicitNumber,
-  };
+  return parseSectionHeader(line);
 }
 
 function buildSectionAnchors(text: string): SectionAnchor[] {
@@ -278,6 +243,8 @@ export default function LyricsScreen() {
   const responsive = useResponsiveLayout();
   const isNativeIpad = isIPadLike();
   const { activeSong, songs, sessions, addSong, updateSong, setActiveSong } = useApp();
+  const [advanced, setAdvanced] = useState(false);
+  const [writingNote, setWritingNote] = useState(activeSong?.writingNote ?? '');
   const [activeTab, setActiveTab] = useState<TabKey>('write');
   const [editText, setEditText] = useState(activeSong?.lyrics || '');
   const [importText, setImportText] = useState('');
@@ -315,7 +282,6 @@ export default function LyricsScreen() {
   const openedSongId = useRef(activeSong?.id ?? null);
   const findInputRef = useRef<TextInput | null>(null);
 
-  const webTopInset = 0; // Safe-area insets already account for the device chrome.
   const webBottomInset = Platform.OS === 'web' ? 34 : 0;
   const horizontalInset = responsive.contentPadding;
   const contentMaxWidth = responsive.contentMaxWidth;
@@ -355,9 +321,10 @@ export default function LyricsScreen() {
     () =>
       editText !== (activeSong?.lyrics || '') ||
       songTitle !== (activeSong?.title || '') ||
+      writingNote !== (activeSong?.writingNote ?? '') ||
       selectedGenre !== (activeSong?.genre || 'pop') ||
       tempoBpmText !== (activeSong?.bpm ? String(activeSong.bpm) : ''),
-    [activeSong?.bpm, activeSong?.genre, activeSong?.lyrics, activeSong?.title, editText, selectedGenre, songTitle, tempoBpmText]
+    [activeSong?.bpm, activeSong?.genre, activeSong?.lyrics, activeSong?.title, activeSong?.writingNote, editText, selectedGenre, songTitle, tempoBpmText, writingNote]
   );
   const isDesktopWorkspace = responsive.isWeb && responsive.tier >= 5;
   const isDesktopWriteLayout = isDesktopWorkspace && activeTab === 'write';
@@ -371,7 +338,7 @@ export default function LyricsScreen() {
   const showTopLibrary =
     !isDesktopWorkspace && !mobileLyricsFocus;
   const pencilSessionKey = activeSong?.id || 'draft';
-  const isBlankDraft = !activeSong && !songTitle.trim() && !editText.trim();
+  const isBlankDraft = !activeSong && !songTitle.trim() && !editText.trim() && !writingNote.trim();
   const saveIndicatorLabel = useMemo(() => {
     if (isBlankDraft) return 'New draft';
     if (saveIndicatorState === 'saving') {
@@ -460,6 +427,7 @@ export default function LyricsScreen() {
     openedSongId.current = activeSong?.id ?? null;
     setEditText(activeSong?.lyrics || '');
     setSongTitle(activeSong?.title || '');
+    setWritingNote(activeSong?.writingNote ?? '');
     setSelectedGenre(activeSong?.genre || 'pop');
     setTempoBpmText(activeSong?.bpm ? String(activeSong.bpm) : '');
     setSaveIndicatorState('saved');
@@ -476,6 +444,7 @@ export default function LyricsScreen() {
     activeSong?.genre,
     activeSong?.bpm,
     activeSong?.updatedAt,
+    activeSong?.writingNote,
   ]);
 
   useEffect(() => {
@@ -734,11 +703,12 @@ export default function LyricsScreen() {
   }, [pendingTitle]);
 
   const performSave = useCallback((options?: { silent?: boolean }): boolean => {
-    if (!editText.trim() && !activeSong) {
+    if (!editText.trim() && !songTitle.trim() && !writingNote.trim() && !activeSong) {
       setSaveIndicatorState('unsaved');
       return true;
     }
 
+    const title = songTitle.trim() || (advanced ? 'Untitled' : untitledManuscript);
     const sections = parseSongSections(editText);
     const parsedBpm = activeSong?.bpm;
     const savedAt = Date.now();
@@ -746,8 +716,9 @@ export default function LyricsScreen() {
     if (activeSong) {
       const updated: Song = {
         ...activeSong,
-        title: songTitle || 'Untitled',
+        title,
         lyrics: editText,
+        writingNote,
         genre: selectedGenre,
         bpm: parsedBpm,
         sections,
@@ -758,8 +729,9 @@ export default function LyricsScreen() {
     } else {
       const newSong: Song = {
         id: Storage.generateId(),
-        title: songTitle || 'Untitled',
+        title,
         lyrics: editText,
+        writingNote,
         genre: selectedGenre,
         bpm: parsedBpm,
         sections,
@@ -785,10 +757,12 @@ export default function LyricsScreen() {
   }, [
     activeSong,
     addSong,
+    advanced,
     editText,
     selectedGenre,
     setActiveSong,
     songTitle,
+    writingNote,
     updateSong,
     handleCreateVersionSnapshot,
   ]);
@@ -800,7 +774,7 @@ export default function LyricsScreen() {
     }
 
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
-    if (!editText.trim() && !activeSong) {
+    if (!editText.trim() && !songTitle.trim() && !writingNote.trim() && !activeSong) {
       setSaveIndicatorState('unsaved');
       return;
     }
@@ -819,7 +793,7 @@ export default function LyricsScreen() {
     return () => {
       if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
     };
-  }, [editText, songTitle, selectedGenre, tempoBpmText, activeSong, draftDirty, performSave]);
+  }, [editText, songTitle, writingNote, selectedGenre, tempoBpmText, activeSong, draftDirty, performSave]);
 
   const updateEditorContent = useCallback(
     (nextText: string, nextSelection: TextSelection) => {
@@ -1291,7 +1265,7 @@ export default function LyricsScreen() {
   ]);
 
   useEffect(() => {
-    if (Platform.OS !== 'web' || !isDesktopWriteLayout) {
+    if (!advanced || Platform.OS !== 'web' || !isDesktopWriteLayout) {
       return;
     }
 
@@ -1351,6 +1325,7 @@ export default function LyricsScreen() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    advanced,
     editorFocused,
     focusFindPanel,
     focusMode,
@@ -1370,10 +1345,10 @@ export default function LyricsScreen() {
     if (!draftDirty) {
       return true;
     }
-    if (!editText.trim() && !activeSong) return true;
+    if (!editText.trim() && !songTitle.trim() && !writingNote.trim() && !activeSong) return true;
     setSaveIndicatorState('saving');
     return performSave();
-  }, [draftDirty, editText, activeSong, performSave]);
+  }, [draftDirty, editText, songTitle, writingNote, activeSong, performSave]);
 
   const handleSelectSongCard = useCallback((song: Song | null) => {
     const saved = persistCurrentDraftBeforeSwitch();
@@ -1382,6 +1357,11 @@ export default function LyricsScreen() {
     }
 
     setActiveSong(song);
+    setEditText(song?.lyrics ?? '');
+    setSongTitle(song?.title ?? '');
+    setWritingNote(song?.writingNote ?? '');
+    setSelectedGenre(song?.genre ?? 'pop');
+    setTempoBpmText(song?.bpm ? String(song.bpm) : '');
     setActiveTab('write');
   }, [persistCurrentDraftBeforeSwitch, setActiveSong]);
 
@@ -1676,8 +1656,17 @@ export default function LyricsScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + webTopInset }]}>
-      {isDesktopWorkspace && <LogoHeader />}
+    <View style={styles.container}>
+      {!advanced ? <LyricsManuscript title={songTitle} text={editText} note={writingNote} genre={selectedGenre} bpm={activeSong?.bpm} songs={sortedSongs} songId={activeSong?.id}
+        saved={isBlankDraft ? 'Nytt utkast' : draftDirty ? 'Ulagrede endringer' : saveIndicatorState === 'error' ? 'Lagring feilet' : 'Lagret lokalt'} lastSaved={lastSavedLabel}
+        onTitle={setSongTitle} onText={setEditText} onNote={setWritingNote} onGenre={setSelectedGenre} onSelect={handleSelectSongCard}
+        onRehearse={() => {
+          if (persistCurrentDraftBeforeSwitch()) { rememberStudioEntry('sing'); router.push('/(tabs)'); }
+        }}
+        onAdvanced={()=>{setAdvanced(true);setActiveTab('writer');}}/> : <>
+      <Pressable accessibilityRole="button" onPress={()=>setAdvanced(false)} style={{alignSelf:'flex-start',minHeight:44,paddingHorizontal:20,justifyContent:'center'}}>
+        <Text style={{color:Colors.gradientMid}}>‹ Tilbake til sangteksten</Text>
+      </Pressable>
       <View style={[styles.header, sectionWrapStyle, { paddingHorizontal: horizontalInset }]}>
         <View style={styles.headerMain}>
           <View style={styles.lyricsHeadingRow}>
@@ -2715,6 +2704,7 @@ export default function LyricsScreen() {
           </View>
         )}
       </ScrollView>
+      </>}
       <Modal
         visible={titlePromptVisible}
         transparent

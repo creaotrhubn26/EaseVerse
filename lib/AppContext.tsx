@@ -76,7 +76,7 @@ function persistAutoLyricsSyncLastRunAt(timestampMs: number): void {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [songs, setSongs] = useState<Song[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [settings, setSettings] = useState<UserSettings>({
+  const [settings, setSettingsState] = useState<UserSettings>({
     language: 'English',
     accentGoal: 'US',
     feedbackIntensity: 'medium',
@@ -88,6 +88,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     cloudAnalysisEnabled: false,
     metronomeHaptics: false,
   });
+  const settingsRef = useRef(settings);
+  const setSettings = useCallback((next: UserSettings) => {
+    settingsRef.current = next;
+    setSettingsState(next);
+  }, []);
   const [activeSong, setActiveSong] = useState<Song | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const persistQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -163,7 +168,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setSettings]);
 
   const addSong = useCallback((song: Song) => {
     setSongs(prev => [song, ...prev]);
@@ -221,15 +226,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateSettingsCb = useCallback((partial: Partial<UserSettings>) => {
-    let updatedSettings: UserSettings | undefined;
-    setSettings(prev => {
-      updatedSettings = { ...prev, ...partial };
-      return updatedSettings;
-    });
-    if (updatedSettings) {
-      void queuePersist(() => Storage.saveSettings(updatedSettings as UserSettings));
-    }
-  }, [queuePersist]);
+    const next = { ...settingsRef.current, ...partial };
+    setSettings(next);
+    void queuePersist(() => Storage.saveSettings(next));
+  }, [queuePersist, setSettings]);
 
   const syncCollaborativeLyricsInBackground = useCallback(async () => {
     const currentSongs = songsRef.current;
@@ -488,7 +488,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     removeSession,
     updateSettings: updateSettingsCb,
     isLoading,
-  }), [songs, sessions, settings, activeSong, isLoading, addSong, updateSong, removeSong, addSession, updateSession, toggleFavorite, removeSession, updateSettingsCb]);
+  }), [songs, sessions, settings, setSettings, activeSong, isLoading, addSong, updateSong, removeSong, addSession, updateSession, toggleFavorite, removeSession, updateSettingsCb]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

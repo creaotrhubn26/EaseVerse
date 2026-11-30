@@ -13,7 +13,7 @@ test('account deletion requires explicit confirmation, retains errors and confir
     }
     return route.fulfill({status:404,json:{error:'Outside isolated fixture'}});
   });
-  await page.goto('/account-deletion');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
+  await page.goto('/account-deletion');
   const submit=page.getByRole('button',{name:'Request permanent account deletion',exact:true});
   await expect(submit).toBeDisabled();await expect(page.getByText(/shared CreatorHub account and the associated/)).toBeVisible();
   await page.getByRole('textbox',{name:'Deletion confirmation',exact:true}).fill('DELETE MY ACCOUNT');
@@ -36,11 +36,11 @@ test('store build keeps stale cloud preferences from uploading new recordings',a
     if(/session-score|learning\//.test(new URL(route.request().url()).pathname))cloudCalls++;
     return route.fulfill({status:401,json:{error:'No session in isolated fixture'}});
   });
-  await page.goto('/profile');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
-  await page.getByRole('button',{name:'Recording & timing',exact:true}).click();
-  await expect(page.getByRole('switch',{name:'Cloud practice analysis',exact:true})).toHaveCount(0);
+  await page.goto('/profile');
+  await page.getByRole('tab',{name:'Opptak og timing',exact:true}).click();
+  await expect(page.getByRole('switch',{name:'Øvingsanalyse i skyen',exact:true})).toHaveCount(0);
   await page.getByRole('tab',{name:'Sing tab',exact:true}).click();await page.getByTestId('record-button').click();
-  await expect(page.getByTestId('stop-button')).toBeVisible();await page.waitForTimeout(3500);await page.getByTestId('stop-button').click();
+  await expect(page.getByTestId('stop-button')).toBeEnabled();await page.waitForTimeout(3500);await page.getByTestId('stop-button').click();
   await expect(page.getByRole('heading',{name:'Session Review',exact:true})).toBeVisible({timeout:20000});
   await expect(page.getByRole('button',{name:'Choose cloud lyric analysis',exact:true})).toHaveCount(0);
   expect(cloudCalls).toBe(0);

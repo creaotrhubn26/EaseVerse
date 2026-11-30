@@ -84,7 +84,7 @@ export function ProToolsProjectSyncCard({ projectId }: { projectId: string }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.eyebrow}>CREATORHUB WORKSPACE</Text>
-          <Text style={styles.title}>Pro Tools Companion</Text>
+          <Text style={styles.title}>Prosjektdata fra Pro Tools</Text>
           <Text style={styles.subtitle}>{summary}</Text>
         </View>
         {loading ? <ActivityIndicator color={Colors.textTertiary} /> : (

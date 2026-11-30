@@ -20,7 +20,7 @@ const sections = [
   {
     title: "Data we process",
     body:
-      "To open the studio, you sign in with Google through CreatorHub. We receive your CreatorHub user ID, name, email address and optional profile image. When you use cloud, collaboration or coaching features, we may process project and take metadata, lyrics, transcripts, comments, performance measurements and audio that you choose to analyse, sync or upload. We also process basic request and security information such as IP address, timestamps and error details.",
+      "To open the studio, you sign in with Google through CreatorHub. We receive your CreatorHub user ID, name, email address and optional profile image. When you accept a Sound Room invitation, you can also add a phone number, an artist biography and links to your public profiles. When you use cloud, collaboration or coaching features, we may process project and take metadata, lyrics, transcripts, comments, performance measurements and audio that you choose to analyse, sync or upload. We also process basic request and security information such as IP address, timestamps and error details.",
   },
   {
     title: "Voice and coaching data",
@@ -40,7 +40,7 @@ const sections = [
   {
     title: "Service providers and transfers",
     body:
-      "We use Google for CreatorHub sign-in, OpenAI when optional cloud transcription uses its fallback provider, and may use Netlify, Clever Cloud, managed PostgreSQL and AWS S3 for hosting, processing and storage. Providers process data under their service terms and security controls. Data may be processed outside Norway or the EEA with appropriate transfer safeguards where required.",
+      "We use Google for CreatorHub sign-in. When you search for a rhyme or synonym, the app sends the word to Datamuse. Looking up an artist may send the search to Spotify. If the studio uses AI debriefs, Anthropic may process participant display names, roles, lyric or transcript excerpts and take measurements for the requested summary. Optional cloud transcription may use OpenAI. Hosting and project storage may use Netlify, Clever Cloud, managed PostgreSQL, AWS S3 or Backblaze B2. Providers process data under their service terms and security controls. Data may be processed outside Norway or the EEA with appropriate transfer safeguards where required.",
   },
   {
     title: "Retention, security and your choices",

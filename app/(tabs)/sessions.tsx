@@ -40,7 +40,16 @@ function date(time: number) {
     : '—';
 }
 function metadata(take: Session) {
-  return [take.genre && getGenreProfile(take.genre).label, ...(take.tags ?? [])].filter(Boolean).join(' · ');
+  const genre = take.genre ? getGenreProfile(take.genre).label : '';
+  const labels = new Map<string, string>();
+  for (const tag of [genre, ...(Array.isArray(take.tags) ? take.tags : [])]) {
+    if (typeof tag !== 'string') continue;
+    const value = tag.trim();
+    const label = value.toLowerCase() === 'practice' ? 'Øving' : value;
+    const key = label.toLocaleLowerCase('nb-NO');
+    if (key && !labels.has(key)) labels.set(key, label);
+  }
+  return [...labels.values()].join(' · ');
 }
 function Action({
   label,

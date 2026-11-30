@@ -111,7 +111,17 @@ export default function SessionsScreen() {
           <View style={s.dialogActions}>
             <Pressable onPress={()=>setPendingDelete(null)} accessibilityRole="button" style={s.cancelButton}><Text style={s.cancelText}>Keep recording</Text></Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Confirm delete recording"
-              onPress={()=>{if(pendingDelete){removeSession(pendingDelete.id);setNotice('Recording removed.');}setPendingDelete(null);}}
+              onPress={async () => {
+                if (!pendingDelete) return;
+                try {
+                  await removeSession(pendingDelete.id);
+                  setNotice('Recording removed.');
+                } catch {
+                  setNotice('Could not remove this recording. Please try again.');
+                } finally {
+                  setPendingDelete(null);
+                }
+              }}
               style={s.deleteButton}><Text style={s.deleteText}>Delete</Text></Pressable>
           </View>
         </View>

@@ -1,15 +1,15 @@
+import { sessionExportHandler, sessionExportKey, sessionExportStatus, type SessionExportDependencies } from "../_lib/session-export.js";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import type { LiveSessionRow } from "../_lib/sessions-db.js";
 import archiver from "archiver";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { nativePut, nativeDownloadUrl, isB2NativeConfigured, PUBLIC_BASE } from "../_lib/b2-native.js";
+import { nativePut, isB2NativeConfigured, PUBLIC_BASE } from "../_lib/b2-native.js";
 import ffmpegStatic from "ffmpeg-static";
 import ffmpeg from "fluent-ffmpeg";
-import { isAuthConfigured, requireAuth } from "../_lib/auth.js";
-import { getProjectMembership } from "../_lib/projects-db.js";
 import {
   getDebrief,
   getLiveSession,
@@ -23,38 +23,17 @@ export const config = { maxDuration: 300 };
 if (ffmpegStatic) ffmpeg.setFfmpegPath(ffmpegStatic as unknown as string);
 
 const MAX_TAKES = 24;
-const dawKey = (sessionId: string) => `easeverse/sessions/${sessionId}/daw.zip`;
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== "POST" && req.method !== "GET") {
-    res.setHeader("Allow", "POST, GET");
-    return res.status(405).json({ error: "Method not allowed" });
-  }
-  // Åpen nedlastings-proxy (presignert B2 GET) — ingen auth-header trengs.
-  if (req.method === "GET" && req.query.download) {
-    if (!isB2NativeConfigured()) return res.status(503).json({ error: "B2 storage is not configured." });
-    const sid = typeof req.query.id === "string" ? req.query.id : null;
-    if (!sid) return res.status(400).json({ error: "id required" });
-    const url = await nativeDownloadUrl(dawKey(sid));
-    res.setHeader("Cache-Control", "private, max-age=300");
-    return res.redirect(302, url);
-  }
-  if (!isAuthConfigured()) {
-    return res.status(503).json({ error: "Auth is not configured." });
-  }
-  const userId = await requireAuth(req, res);
-  if (!userId) return;
+export function createDawExportHandler(deps?: SessionExportDependencies) {
+  return sessionExportHandler("daw-export", serve, deps);
+}
+export default createDawExportHandler();
 
-  const sessionId = typeof req.query.id === "string" ? req.query.id : null;
-  if (!sessionId) return res.status(400).json({ error: "id required" });
-  const session = await getLiveSession(sessionId);
-  if (!session) return res.status(404).json({ error: "Session not found" });
-  const membership = await getProjectMembership(session.projectId, userId);
-  if (!membership) return res.status(403).json({ error: "Not a project member" });
-
+async function serve(req: VercelRequest, res: VercelResponse, session: LiveSessionRow) {
+  const sessionId = session.id;
   if (req.method === "GET") {
     return res.status(200).json({
-      status: session.dawBundleStatus,
+      status: sessionExportStatus("daw-export", session),
       url: session.dawBundleUrl,
       startedAt: session.dawBundleStartedAt,
       finishedAt: session.dawBundleFinishedAt,
@@ -232,7 +211,7 @@ async function runDawExport(args: { sessionId: string }): Promise<void> {
     });
 
     const zipBytes = fs.readFileSync(zipPath);
-    await nativePut(dawKey(args.sessionId), zipBytes, "application/zip");
+    await nativePut(sessionExportKey("daw-export", args.sessionId), zipBytes, "application/zip");
     const url = `${PUBLIC_BASE}/api/sessions/daw-export?id=${encodeURIComponent(args.sessionId)}&download=1`;
 
     await setDawBundleStatus({

@@ -232,6 +232,23 @@ export type CompRecord = {
   updatedAt: string;
 };
 
+export type CompSourceTake = Pick<TakeRecord, "id" | "filename" | "durationSec" | "storageUrl">;
+
+export async function resolveCompSourceUrl(take: CompSourceTake, token: string | null): Promise<string> {
+  if (!take.storageUrl) throw new Error("Take has no audio.");
+  const url = new URL(take.storageUrl, getApiUrl());
+  const path = `/api/takes/${encodeURIComponent(take.id)}/audio`;
+  if (/^[a-f0-9-]{36}$/i.test(take.id) && url.pathname === path) {
+    // Ask our own API for playback. Never send app credentials to the media host.
+    const response = await authedFetch(`${path}?format=json`, token);
+    if (!response.ok) throw new Error("Take playback is unavailable.");
+    const result = await response.json() as { url?: string };
+    if (!result.url || new URL(result.url).protocol !== "https:") throw new Error("Invalid playback URL.");
+    return result.url;
+  }
+  return url.href;
+}
+
 export type CompSegment = {
   id: string;
   compId: string;
@@ -270,14 +287,16 @@ export async function createComp(
 export async function getComp(
   token: string | null,
   compId: string,
-): Promise<{ comp: CompRecord; segments: CompSegment[] }> {
+): Promise<{ comp: CompRecord; segments: CompSegment[]; takes: CompSourceTake[] }> {
   const res = await authedFetch(
     `/api/takes/comps?id=${encodeURIComponent(compId)}`,
     token,
     { method: "GET" },
   );
   if (!res.ok) throw new Error(`Get comp failed: ${res.status}`);
-  return (await res.json()) as { comp: CompRecord; segments: CompSegment[] };
+  const data = await res.json() as { comp: CompRecord; segments: CompSegment[]; takes: CompSourceTake[] };
+  if (!Array.isArray(data.takes)) throw new Error("Could not load this comp’s source takes. Refresh and try again.");
+  return data;
 }
 
 export async function saveCompSegments(
@@ -290,7 +309,10 @@ export async function saveCompSegments(
     token,
     { method: "PUT", body: JSON.stringify({ segments }) },
   );
-  if (!res.ok) throw new Error(`Save segments failed: ${res.status}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error || `Save segments failed (${res.status})`);
+  }
   const json = (await res.json()) as { segments: CompSegment[] };
   return json.segments;
 }

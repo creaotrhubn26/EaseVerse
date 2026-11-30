@@ -291,3 +291,15 @@ export async function fetchLiveSessionTakes(
   if (!res.ok) throw new Error(`Session takes fetch failed: ${res.status}`);
   return (await res.json()) as LiveSessionTakesResponse;
 }
+
+export function sessionExportDownloadPath(sessionId: string, kind: "mixdown" | "daw-export"): string {
+  return `/api/sessions/${kind}?id=${encodeURIComponent(sessionId)}&download=1`;
+}
+
+export async function fetchSessionExportDownloadUrl(path: string, token: string | null): Promise<string> {
+  const response = await authedFetch(`${path}&format=json`, token);
+  if (!response.ok) throw new Error(`Could not open the export (${response.status}).`);
+  const { url } = await response.json();
+  if (typeof url !== "string" || new URL(url).protocol !== "https:") throw new Error("Invalid download URL.");
+  return url;
+}

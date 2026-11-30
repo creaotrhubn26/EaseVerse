@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -12,12 +13,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
+import { getApiUrl } from "@/lib/query-client";
 import { AUTH_CONFIGURED } from "@/lib/use-app-user";
 import {
   fetchDawBundleStatus,
   fetchDebrief,
   fetchLiveSessionTakes,
   fetchMixdownStatus,
+  fetchSessionExportDownloadUrl,
+  sessionExportDownloadPath,
   startDawExport,
   startDebrief,
   startMixdown,
@@ -219,6 +223,21 @@ function Inner() {
       setMixdownBusy(false);
     }
   }, [id, getToken, loadMixdown]);
+
+  async function downloadExport(kind: "mixdown" | "daw-export") {
+    if (!id) return;
+    const path = sessionExportDownloadPath(String(id), kind);
+    try {
+      if (Platform.OS === "web") {
+        window.open(new URL(path, getApiUrl()).href, "_blank", "noopener,noreferrer");
+        return;
+      }
+      const url = await fetchSessionExportDownloadUrl(path, await getToken());
+      await Linking.openURL(url);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
 
   // Create / refresh hidden audio elements when takes change (web only)
   useEffect(() => {
@@ -506,9 +525,7 @@ function Inner() {
             </Pressable>
             {mixdown?.status === "done" && mixdown.url ? (
               <Pressable
-                onPress={() => {
-                  if (typeof window !== "undefined") window.open(mixdown.url!, "_blank");
-                }}
+                onPress={() => void downloadExport("mixdown")}
                 style={[styles.controlBtn, styles.controlBtnActive]}
                 accessibilityRole="link"
                 accessibilityLabel="Download mixed WAV"
@@ -544,9 +561,7 @@ function Inner() {
             </Pressable>
             {dawBundle?.status === "done" && dawBundle.url ? (
               <Pressable
-                onPress={() => {
-                  if (typeof window !== "undefined") window.open(dawBundle.url!, "_blank");
-                }}
+                onPress={() => void downloadExport("daw-export")}
                 style={[styles.controlBtn, styles.controlBtnActive]}
                 accessibilityRole="link"
                 accessibilityLabel="Download DAW bundle"

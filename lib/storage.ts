@@ -1,4 +1,5 @@
 import { preserveLocalRecordingUri } from './local-recordings';
+import { deleteStoredSessionAudio, persistSessionAudio } from './web-session-audio';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Song, Session, UserSettings } from './types';
 import { detectInitialAccentGoal, detectInitialLanguage } from './detect-locale';
@@ -261,6 +262,19 @@ export async function getSessions(): Promise<Session[]> {
   return sessions;
 }
 
+/** Commit the audio before publishing a new take in the local library. */
+export async function saveRecordedSession(session: Session & { recordingUri: string }) {
+  const reference = await persistSessionAudio(session.id, session.recordingUri);
+  try {
+    await saveSession({ ...session, ...reference });
+  } catch (error) {
+    // The recorder's original bytes remain available to the caller for retry/download.
+    if (reference.recordingStorage === 'indexeddb') await deleteStoredSessionAudio(session.id);
+    throw error;
+  }
+  return reference;
+}
+
 export async function saveSession(session: Session): Promise<void> {
   const sessions = await getSessions();
   const idx = sessions.findIndex(s => s.id === session.id);
@@ -278,7 +292,18 @@ export async function saveSessions(sessions: Session[]): Promise<void> {
 
 export async function deleteSession(id: string): Promise<void> {
   const sessions = await getSessions();
-  await AsyncStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions.filter(s => s.id !== id)));
+  const target = sessions.find(session => session.id === id);
+  if (!target) return;
+  await AsyncStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions.filter(session => session.id !== id)));
+  if (target.recordingStorage === 'indexeddb') {
+    try {
+      await deleteStoredSessionAudio(id);
+    } catch (error) {
+      // Keep the take in the library if browser storage refuses to remove its audio.
+      await saveSession(target);
+      throw error;
+    }
+  }
 }
 
 function settingsForFirstLaunch(): UserSettings {

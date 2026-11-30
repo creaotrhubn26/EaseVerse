@@ -30,7 +30,7 @@ interface AppContextValue {
   addSession: (session: Session) => void;
   updateSession: (id: string, patch: Partial<Session>) => Promise<void>;
   toggleFavorite: (id: string) => void;
-  removeSession: (id: string) => void;
+  removeSession: (id: string) => Promise<void>;
   updateSettings: (settings: Partial<UserSettings>) => void;
   isLoading: boolean;
 }
@@ -212,9 +212,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [queuePersist]);
 
   const removeSession = useCallback((id: string) => {
-    setSessions(prev => prev.filter(s => s.id !== id));
-    void queuePersist(() => Storage.deleteSession(id));
-  }, [queuePersist]);
+    const pending = persistQueueRef.current.catch(() => undefined).then(async () => {
+      await Storage.deleteSession(id);
+      setSessions(prev => prev.filter(session => session.id !== id));
+    });
+    persistQueueRef.current = pending.catch(() => undefined);
+    return pending;
+  }, []);
 
   const updateSettingsCb = useCallback((partial: Partial<UserSettings>) => {
     let updatedSettings: UserSettings | undefined;

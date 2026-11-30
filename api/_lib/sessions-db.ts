@@ -90,6 +90,8 @@ async function ensureSchema(): Promise<void> {
   ensured = true;
 }
 
+export { ensureSchema as ensureLiveSessionsSchema };
+
 export type SignalType = "offer" | "answer" | "ice" | "bye";
 
 export type SignalRow = {

@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { mockStudioAccess } from './helpers/launch';
 
 const initialLyrics = '[Vers]\n  Første linje  \n\n[Refreng]\nSiste linje';
 const songs = Array.from({ length: 4 }, (_, i) => ({
@@ -12,8 +13,9 @@ const songs = Array.from({ length: 4 }, (_, i) => ({
 }));
 async function openWorkspace(page: Page) {
   await page.route('**/api/**', (route) =>
-    route.fulfill({ status: 401, json: { error: 'Local interaction fixture' } })
+    route.fulfill({ status: 404, json: { error: 'Outside the local interaction fixture' } })
   );
+  await mockStudioAccess(page, { role: 'producer' });
   await page.addInitScript((songs) => {
     if (!localStorage.getItem('@lyricflow_songs'))
       localStorage.setItem('@lyricflow_songs', JSON.stringify(songs));
@@ -131,3 +133,18 @@ for (const width of [390, 1440]) {
     }
   );
 }
+
+test('reselecting the open song immediately keeps the pending edit in the manuscript', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openWorkspace(page);
+  const field = page.getByRole('textbox', { name: 'Sangtekst, Vers 1', exact: true });
+  await field.fill('En helt ny linje');
+  await button(page, 'Låtbibliotek').tap();
+  await button(page, 'Select song Kontrollåt 1').tap();
+  await expect(field).toHaveValue('En helt ny linje');
+  await field.press('End');
+  await page.keyboard.insertText(' til');
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('@lyricflow_songs')!)[0].lyrics))
+    .toContain('En helt ny linje til');
+});

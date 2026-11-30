@@ -12,15 +12,18 @@ import { AppProvider } from "@/lib/AppContext";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import { StudioIntroProvider } from "@/components/StudioIntro";
+import { AppGate } from "@/components/AppGate";
 import Colors from "@/constants/colors";
 
 
 SplashScreen.preventAutoHideAsync();
 
 const darkContentStyle = { backgroundColor: Colors.background };
+const publicScreens = new Set(['(auth)', 'auth/callback', 'sound-room/invite/[token]', 'integrations/creatorhub', 'privacy', 'support', 'account-deletion', '+not-found', '_sitemap']);
 function RootLayoutNav() {
   return (
     <Stack
+      screenLayout={({ route, children }) => route.name === '(tabs)' || publicScreens.has(route.name) ? <>{children}</> : <AppGate>{children}</AppGate>}
       screenOptions={{
         headerBackTitle: "Back",
         headerShown: false,

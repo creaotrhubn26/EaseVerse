@@ -1,10 +1,12 @@
+import { mockStudioAccess } from './helpers/launch';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 const lyric = 'Light & rain <again>';
 
 test('a pause mid-title preserves the space and later keystrokes across autosave', async ({ page }) => {
-  await page.route('**/api/**', route => route.fulfill({ status: 401, json: {} }));
+  await page.route('**/api/**', route => route.fulfill({ status: 404, json: { error: 'Route not in this fixture' } }));
+  await mockStudioAccess(page);
   await page.goto('/lyrics');
   const title = page.getByRole('textbox', { name: 'Låttittel', exact: true });
   await title.fill('Første ');
@@ -17,7 +19,8 @@ test('a pause mid-title preserves the space and later keystrokes across autosave
 });
 
 async function openWriter(page: Page) {
-  await page.route('**/api/**', route => route.fulfill({ status: 401, json: {} }));
+  await page.route('**/api/**', route => route.fulfill({ status: 404, json: { error: 'Route not in this fixture' } }));
+  await mockStudioAccess(page);
   await page.goto('/lyrics');
   await page.getByRole('textbox', { name: 'Låttittel', exact: true }).fill('Øving');
   await page.getByRole('textbox', { name: 'Sangtekst, Vers 1' }).fill(lyric);

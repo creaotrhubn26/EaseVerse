@@ -1,7 +1,7 @@
 // Bump the cache generation when the service-worker policy changes. This also
 // removes the first production cache, which could keep an old Expo route
 // bundle active after a deploy until the user manually cleared site data.
-const CACHE_VERSION = "v3";
+const CACHE_VERSION = "v4";
 const STATIC_CACHE = `easeverse-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `easeverse-runtime-${CACHE_VERSION}`;
 const PRECACHE_URLS = [

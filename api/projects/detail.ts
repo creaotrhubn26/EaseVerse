@@ -6,6 +6,7 @@ import {
   getProjectWithMembers,
   removeProjectMember,
   upsertPendingInvite,
+  verifyProjectOwner,
   type ProjectRole,
 } from "../_lib/projects-db.js";
 import { findUserByEmail } from "../_lib/users-db.js";
@@ -13,6 +14,7 @@ import { getCreatorHubProjectLink } from "../_lib/creatorhub-project-links.js";
 import { fetchCreatorHubReferencePlayback } from "../_lib/creatorhub-reference-playback.js";
 
 import { fetchCreatorHubProjectCover } from "../_lib/creatorhub-project-cover.js";
+import { requireProducer } from "../_lib/studio-producer.js";
 
 const ROLES: ProjectRole[] = ["producer", "vocalist", "band_member", "mix_engineer", "observer"];
 
@@ -66,6 +68,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (req.method === "POST") {
+    if (!await requireProducer(req, res, userId)) return;
     const viewer = await getProjectMembership(projectId, userId);
     if (!viewer || viewer.role !== "producer") {
       return res.status(403).json({ error: "Only the producer can invite members" });
@@ -79,6 +82,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!email || !ROLES.includes(role)) {
       return res.status(400).json({ error: "email + valid role required" });
     }
+    await verifyProjectOwner(projectId, userId);
     const resolved = await resolveUserIdByEmail(email);
     if (!resolved.userId) {
       const pending = await upsertPendingInvite({
@@ -100,6 +104,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (req.method === "DELETE") {
+    if (!await requireProducer(req, res, userId)) return;
     const viewer = await getProjectMembership(projectId, userId);
     if (!viewer || viewer.role !== "producer") {
       return res.status(403).json({ error: "Only the producer can remove members" });

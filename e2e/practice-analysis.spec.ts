@@ -10,8 +10,8 @@ async function openTake(page:Page,score:(route:any)=>Promise<void>){
  });
  await page.context().route('**/api/**',async route=>{
   const path=new URL(route.request().url()).pathname;
-  if(path==='/api/auth/session')return route.fulfill({json:{user:actor}});
-  if(path==='/api/users/me')return route.fulfill({json:{userId:actor.id,status:'pending',studioAccess:{projectIds:['qa-room']}}});
+  if(path==='/api/auth/session')return route.fulfill({json:{authenticated:true,user:actor}});
+  if(path==='/api/users/me')return route.fulfill({json:{userId:actor.id,status:'pending',studioAccess:{canProduce:false,projectIds:['qa-room']}}});
   if(path==='/api/v1/session-score')return score(route);
   return route.fulfill({status:404,json:{error:'Outside isolated UI fixture'}});
  });

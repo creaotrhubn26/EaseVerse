@@ -16,7 +16,8 @@ test("auth callback resumes only a local CreatorHub integration path", () => {
     safeCreatorHubAuthNextPath("//attacker.example/integrations/creatorhub"),
     null
   );
-  assert.equal(safeCreatorHubAuthNextPath("/projects/private-project"), null);
+  assert.equal(safeCreatorHubAuthNextPath("/projects/private-project"), "/projects/private-project");
+  assert.equal(safeCreatorHubAuthNextPath("/unknown/private-project"), null);
   assert.equal(safeCreatorHubAuthNextPath("javascript:alert(1)"), null);
 });
 

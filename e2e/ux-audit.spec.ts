@@ -1,4 +1,4 @@
-import { enterGuestStudio } from './helpers/launch';
+import { mockStudioAccess, skipStudioIntro } from './helpers/launch';
 import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -60,6 +60,10 @@ async function writeAuditReport(payload: unknown) {
   await fs.mkdir(path.dirname(reportPath), { recursive: true });
   await fs.writeFile(reportPath, JSON.stringify(payload, null, 2), "utf8");
 }
+
+test.beforeEach(async ({ page }) => {
+  await mockStudioAccess(page, { projectIds: ['proj-ux-audit'] });
+});
 
 test.describe("UX audit", () => {
   test.setTimeout(240_000);
@@ -176,7 +180,7 @@ test.describe("UX audit", () => {
     await auditRoute(
       "/",
       async () => {
-        await enterGuestStudio(page);
+        await skipStudioIntro(page);
         await expect(page.getByRole("heading", { name: "En melodi i hodet?" })).toBeVisible();
       },
       "sing-home"
@@ -248,7 +252,7 @@ test.describe("UX audit", () => {
 
     // Navigation audit (is it easy to move between core tabs from bottom navigation?)
     await page.goto('/');
-    await enterGuestStudio(page);
+    await skipStudioIntro(page);
     await expect(page.getByRole('tab', { name: 'Sing tab', exact: true })).toBeVisible();
     const navLinks = await page.locator('a[href="/"], a[href="/lyrics"], a[href="/sessions"], a[href="/profile"]').all();
     if (navLinks.length < 4) {

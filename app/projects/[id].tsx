@@ -300,7 +300,7 @@ function ProjectDetailInner() {
         <View style={styles.inviteCard}>
           <Text style={styles.cardLabel}>Invite member</Text>
           <Text style={styles.cardHint}>
-            They must already have an EaseVerse account (sign-up at the home page).
+            Use the email address the member signs in with.
           </Text>
           <TextInput
             value={inviteEmail}

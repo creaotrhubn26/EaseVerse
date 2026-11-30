@@ -36,8 +36,8 @@ test("comp exports both artists in order and reports unavailable or short audio 
   });
   await page.route("**/api/**", route => {
     const url = new URL(route.request().url());
-    if (url.pathname === "/api/auth/session") return route.fulfill({ json: { user: { id: "artist-1", name: "Artist 1" } } });
-    if (url.pathname === "/api/users/me") return route.fulfill({ json: { userId: "artist-1", status: "approved" } });
+    if (url.pathname === "/api/auth/session") return route.fulfill({ json: { authenticated: true, user: { id: "artist-1", name: "Artist 1", email: "artist-1@example.test" } } });
+    if (url.pathname === "/api/users/me") return route.fulfill({ json: { userId: "artist-1", status: "approved", studioAccess: { canProduce: false, projectIds: ["studio"] } } });
     if (url.pathname === "/api/takes/comps") return route.fulfill({ json: {
       comp: { id: "duet", name: "Duet", projectId: "studio", externalTrackId: "song" }, segments, takes: available,
     } });

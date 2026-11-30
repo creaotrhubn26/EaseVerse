@@ -1,32 +1,21 @@
 import { test, expect } from '@playwright/test';
+import { mockStudioAccess } from './helpers/launch';
 
-test('launch sign-in can replay the film and return the guest to local lyrics after a login failure', async ({
-  page,
-}) => {
+test('login can replay the film and retry Google without entering the studio after a failure', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 760 });
   const starts: unknown[] = [];
   await page.route('**/api/**', (route) => {
-    if (new URL(route.request().url()).pathname === '/api/auth/start') {
-      starts.push(route.request().postDataJSON());
+    if (new URL(route.request().url()).pathname !== '/api/auth/start')
+      return route.fulfill({ status: 401, json: { error: 'Missing session' } });
+    starts.push(route.request().postDataJSON());
+    if (starts.length === 1)
       return route.fulfill({ status: 503, json: { error: 'Studio unavailable' } });
-    }
-    return route.fulfill({ status: 401, json: { error: 'Local guest' } });
+    return route.fulfill({ json: {
+      authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=creatorhub-e2e',
+    } });
   });
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      '@lyricflow_songs',
-      JSON.stringify([
-        {
-          id: 'guest',
-          title: 'Lokal låt',
-          genre: 'pop',
-          lyrics: 'En linje',
-          sections: [],
-          createdAt: 1,
-          updatedAt: 1,
-        },
-      ])
-    )
+  await page.route('https://accounts.google.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>CreatorHub OAuth fixture</title>' })
   );
   await page.goto('/sign-in?launch=1&next=%2Flyrics');
   const google = page.getByRole('button', { name: 'Fortsett med Google', exact: true });
@@ -34,13 +23,12 @@ test('launch sign-in can replay the film and return the guest to local lyrics af
   await page.getByRole('button', { name: 'Se introfilmen', exact: true }).click();
   await page.getByRole('button', { name: 'Skip intro', exact: true }).click();
   await google.click();
-  await expect(page.getByRole('alert')).toHaveText(
-    'CreatorHub kunne ikke fullføre innloggingen. Prøv igjen.'
-  );
-  expect(starts).toEqual([{ platform: 'web', next: '/lyrics' }]);
-  await page.getByRole('button', { name: 'Fortsett uten innlogging', exact: true }).click();
-  await expect(page).toHaveURL(/\/lyrics$/);
-  await expect(page.getByRole('heading', { name: 'Lokal låt', exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('CreatorHub kunne ikke fullføre innloggingen. Prøv igjen.');
+  await expect(page).toHaveURL(/\/sign-in\?/);
+  await expect(page.getByRole('button', { name: /Fortsett uten innlogging|Tilbake|Registrer/ })).toHaveCount(0);
+  await google.click();
+  await expect(page).toHaveURL(/accounts\.google\.com\/o\/oauth2/);
+  expect(starts).toEqual([{ platform: 'web', next: '/lyrics' }, { platform: 'web', next: '/lyrics' }]);
 });
 
 test('retry after a canceled callback keeps its invitation through the Google handoff', async ({ page }) => {
@@ -71,4 +59,11 @@ test('retry after a canceled callback keeps its invitation through the Google ha
   await page.getByRole('button', { name: 'Fortsett med Google', exact: true }).click();
   await expect(page).toHaveURL(/accounts\.google\.com\/o\/oauth2/);
   expect(start).toEqual({ platform: 'web', next: invitation });
+});
+
+test('a returning invited member opens their lyrics without reaccepting an invitation', async ({ page }) => {
+  await mockStudioAccess(page, { role: 'artist', projectIds: ['invited-session'] });
+  await page.goto('/sign-in?launch=1&next=%2Flyrics');
+  await expect(page).toHaveURL(/\/lyrics$/);
+  await expect(page.getByRole('button', { name: 'Låtbibliotek', exact: true })).toBeVisible();
 });

@@ -1,3 +1,4 @@
+import { mockStudioAccess } from './helpers/launch';
 import { test, expect } from '@playwright/test';
 
 test('E2E workflow: Lyrics -> Sync -> Sing -> Review -> Practice Loop', async ({ page, request, context }) => {
@@ -7,6 +8,7 @@ test('E2E workflow: Lyrics -> Sync -> Sing -> Review -> Practice Loop', async ({
     `http://127.0.0.1:${process.env.E2E_PORT || '5051'}`;
   const lyricsSyncSource = 'playwright';
   const lyricsSyncProjectId = 'proj-e2e';
+  await mockStudioAccess(page, { projectIds: [lyricsSyncProjectId] });
   await page.addInitScript(
     (payload) => {
       const runtime = window as Window & {

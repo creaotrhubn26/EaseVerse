@@ -8,8 +8,8 @@ test('producer artwork follows the opened Sound Room song and the selected recor
   const artwork = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+sKXcAAAAASUVORK5CYII=';
   await page.route('**/api/**', route => {
     const { pathname, searchParams } = new URL(route.request().url());
-    if (pathname === '/api/auth/session') return route.fulfill({ json: { user } });
-    if (pathname === '/api/users/me') return route.fulfill({ json: { userId: user.id, status: 'approved' } });
+    if (pathname === '/api/auth/session') return route.fulfill({ json: { authenticated: true, user } });
+    if (pathname === '/api/users/me') return route.fulfill({ json: { userId: user.id, status: 'approved', studioAccess: { canProduce: false, projectIds: ['project-a', 'project-b'] } } });
     if (pathname === '/api/booth') {
       const projectId = searchParams.get('projectId');
       return route.fulfill({ json: {

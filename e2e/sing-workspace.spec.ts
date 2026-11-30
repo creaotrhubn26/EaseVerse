@@ -1,4 +1,4 @@
-import { enterGuestStudio } from './helpers/launch';
+import { mockStudioAccess, skipStudioIntro } from './helpers/launch';
 import { test, expect } from '@playwright/test';
 
 // Isolated UI fixtures; service-level producer invitations are tested separately.
@@ -10,10 +10,11 @@ const song = {
 for (const viewport of [{width:320,height:568},{width:390,height:844},{width:768,height:900},{width:1440,height:900}]) {
   test(`loaded Sing keeps lyrics and controls separate at ${viewport.width}px`, async ({page}) => {
     await page.setViewportSize(viewport);
-    await page.route('**/api/**', route => route.fulfill({status:401,json:{error:'No session in local UI fixture'}}));
+    await page.route('**/api/**', route => route.fulfill({status: 404, json: { error: 'Route not in this fixture' }}));
+    await mockStudioAccess(page);
     await page.addInitScript(song => localStorage.setItem('@lyricflow_songs',JSON.stringify([song])), song);
     await page.goto('/');
-    await enterGuestStudio(page);
+    await skipStudioIntro(page);
     await expect(page.getByRole('heading',{name:song.title,exact:true})).toBeVisible();
     const preparation=page.getByRole('button',{name:'Før du synger',exact:true});
     await expect(preparation).toHaveAttribute('aria-expanded','false');
@@ -63,10 +64,11 @@ for (const viewport of [{width:320,height:568},{width:390,height:844},{width:768
 
 test('first-use welcome opens a real vocal memo and stores a cue in its session', async ({page}) => {
   await page.setViewportSize({width:390,height:844});
-  await page.route('**/api/**', route => route.fulfill({status:401,json:{error:'Local fixture'}}));
+  await page.route('**/api/**', route => route.fulfill({status: 404, json: { error: 'Route not in this fixture' }}));
+  await mockStudioAccess(page);
   await page.addInitScript(() => localStorage.setItem('@lyricflow_settings', JSON.stringify({ countIn:0, cloudAnalysisEnabled:false })));
   await page.goto('/');
-  await enterGuestStudio(page);
+  await skipStudioIntro(page);
   await expect(page.getByRole('heading',{name:'En melodi i hodet?',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Slik åpner du invitasjonen'}).click();
   await expect(page.getByText(/Logg inn med e-postadressen/)).toBeVisible();
@@ -92,13 +94,14 @@ test('first-use welcome opens a real vocal memo and stores a cue in its session'
 test('the recording keeps the original song and markers when Lyrics selects another song', async ({page}) => {
   const first = { ...song, title:'First melody', lyrics:'Keep these words', genre:'jazz', bpm:96 };
   const other = { ...song, id:'other-song', title:'Other track', lyrics:'Different words', genre:'rock', bpm:119 };
-  await page.route('**/api/**', route => route.fulfill({status:401,json:{error:'Local fixture'}}));
+  await page.route('**/api/**', route => route.fulfill({status: 404, json: { error: 'Route not in this fixture' }}));
+  await mockStudioAccess(page);
   await page.addInitScript(songs => {
     localStorage.setItem('@lyricflow_songs', JSON.stringify(songs));
     localStorage.setItem('@lyricflow_settings', JSON.stringify({ countIn:0, cloudAnalysisEnabled:false }));
   }, [first, other]);
   await page.goto('/');
-  await enterGuestStudio(page);
+  await skipStudioIntro(page);
   await page.getByTestId('record-button').click();
   await expect(page.getByTestId('stop-button')).toBeEnabled();
   await page.getByRole('button',{name:'Legg til markør'}).click();

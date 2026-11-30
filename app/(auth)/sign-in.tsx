@@ -25,9 +25,7 @@ export default function SignInScreen() {
   const { next, launch } = useLocalSearchParams<{ next?: string; launch?: string }>();
   const nextPath = safeCreatorHubAuthNextPath(next);
   const launchEntry = launch === '1';
-  const localEntry = !nextPath || nextPath === '/' || nextPath === '/lyrics';
   const destination = (nextPath ?? '/') as Href;
-  const guestDestination = nextPath === '/lyrics' ? '/lyrics' : '/';
   const insets = useSafeAreaInsets();
   const intro = useStudioIntro();
   const { signIn, isLoaded, isSignedIn, isSigningIn } = useAuth();
@@ -52,23 +50,12 @@ export default function SignInScreen() {
     }
   };
 
-  const close = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace((nextPath ?? '/(tabs)/profile') as Href);
-  };
-
   return (
     <ScrollView
       style={s.screen}
       contentContainerStyle={[s.scroll, { paddingTop: insets.top + 18, paddingBottom: insets.bottom + 24 }]}
     >
       <View style={s.shell}>
-        {!launchEntry && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Tilbake" onPress={close} style={s.back}>
-            <Ionicons name="chevron-back" size={19} color={Colors.textSecondary} />
-            <Text style={s.backText}>Tilbake</Text>
-          </Pressable>
-        )}
         <View style={s.card}>
           <View style={s.hero}>
             <Image source={studio} accessible={false} resizeMode="cover" style={s.image} />
@@ -94,11 +81,6 @@ export default function SignInScreen() {
             <Text accessibilityRole="header" style={s.title}>
               Logg inn i EaseVerse
             </Text>
-            <Text style={s.copy}>
-              {localEntry
-                ? 'Logg inn med CreatorHub for å åpne studioopptak og låter produsenten din har delt.'
-                : 'Bruk Google-kontoen som er knyttet til invitasjonen eller prosjektet ditt i CreatorHub.'}
-            </Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Fortsett med Google"
@@ -118,21 +100,6 @@ export default function SignInScreen() {
               <Text accessibilityRole="alert" style={s.notice}>
                 {notice}
               </Text>
-            )}
-            {localEntry && (
-              <>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Fortsett uten innlogging"
-                  disabled={isSigningIn}
-                  onPress={() => router.replace(guestDestination)}
-                  style={({ pressed }) => [s.button, s.secondary, pressed && s.dim]}
-                >
-                  <Text style={s.secondaryText}>Fortsett uten innlogging</Text>
-                  <Ionicons name="arrow-forward" size={16} color={Colors.textSecondary} />
-                </Pressable>
-                <Text style={s.hint}>Som gjest kan du skrive, øve og høre opptakene på denne enheten.</Text>
-              </>
             )}
           </View>
         </View>
@@ -167,7 +134,6 @@ const s = StyleSheet.create({
   image: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
   body: { padding: 23, gap: 15 },
   title: { fontFamily: 'InstrumentSerif', fontSize: 42, lineHeight: 47, color: '#F7EFE5' },
-  copy: { fontFamily: 'Inter_400Regular', fontSize: 15, lineHeight: 23, color: Colors.textSecondary },
   button: {
     minHeight: 50,
     borderRadius: 10,
@@ -181,10 +147,5 @@ const s = StyleSheet.create({
   primary: { backgroundColor: Colors.gradientMid, marginTop: 4 },
   primaryText: { fontFamily: 'Inter_700Bold', fontSize: 15, color: '#22150D' },
   dim: { opacity: 0.77 },
-  secondary: { borderColor: '#444047', borderWidth: 1 },
-  secondaryText: { fontFamily: 'Inter_600SemiBold', fontSize: 14, color: Colors.textPrimary },
-  hint: { fontSize: 12, lineHeight: 18, color: Colors.textTertiary },
   notice: { color: '#FFB99B', fontSize: 14, lineHeight: 21 },
-  back: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
-  backText: { color: Colors.textSecondary, fontSize: 14 },
 });

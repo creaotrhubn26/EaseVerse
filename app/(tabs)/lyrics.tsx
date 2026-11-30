@@ -1393,6 +1393,11 @@ export default function LyricsScreen() {
       return;
     }
 
+    if (draftDirty && song && song.id === activeSong?.id) {
+      // The selected card still holds the version from before this save.
+      setActiveTab('write');
+      return;
+    }
     setActiveSong(song);
     setEditText(song?.lyrics ?? '');
     setSongTitle(song?.title ?? '');
@@ -1400,7 +1405,7 @@ export default function LyricsScreen() {
     setSelectedGenre(song?.genre ?? 'pop');
     setTempoBpmText(song?.bpm ? String(song.bpm) : '');
     setActiveTab('write');
-  }, [persistCurrentDraftBeforeSwitch, setActiveSong]);
+  }, [activeSong?.id, draftDirty, persistCurrentDraftBeforeSwitch, setActiveSong]);
 
   const tabs: { key: TabKey; label: string; icon: ComponentProps<typeof Feather>['name'] }[] = [
     { key: 'write', label: 'Write', icon: 'edit-3' },

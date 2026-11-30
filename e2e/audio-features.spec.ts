@@ -1,10 +1,14 @@
-import { enterGuestStudio } from './helpers/launch';
+import { mockStudioAccess, skipStudioIntro } from './helpers/launch';
 /**
  * E2E tests for audio recording and pronunciation features
  */
 import { test, expect } from '@playwright/test';
 
 const API_BASE = process.env.E2E_API_BASE || 'http://127.0.0.1:5051';
+
+test.beforeEach(async ({ page }) => {
+  await mockStudioAccess(page);
+});
 
 test.describe('Audio and Pronunciation Features', () => {
   test.beforeEach(async ({ page, context }) => {
@@ -21,7 +25,7 @@ test.describe('Audio and Pronunciation Features', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
     // Wait for app to load
-    await enterGuestStudio(page);
+    await skipStudioIntro(page);
   });
 
   test('Recording button is accessible and functional', async ({ page }) => {
@@ -300,7 +304,7 @@ test.describe('Audio permission handling', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(300);
 
-    await enterGuestStudio(page);
+    await skipStudioIntro(page);
     await page.getByRole('button', { name: 'Ta opp en vokalidé' }).click();
     const recordButton = page.getByTestId('record-button');
     await expect(recordButton).toBeVisible({ timeout: 5_000 });

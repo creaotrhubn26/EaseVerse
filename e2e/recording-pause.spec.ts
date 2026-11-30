@@ -1,4 +1,4 @@
-import { enterGuestStudio } from './helpers/launch';
+import { mockStudioAccess, skipStudioIntro } from './helpers/launch';
 import { expect, test } from '@playwright/test';
 
 type RecordingProbe = {
@@ -10,6 +10,10 @@ type RecordingProbe = {
 declare global {
   interface Window { easeVersePauseTest: RecordingProbe }
 }
+
+test.beforeEach(async ({ page }) => {
+  await mockStudioAccess(page);
+});
 
 test('pausing and resuming excludes both paused intervals from the saved audio', async ({ page }) => {
   await page.addInitScript(() => {
@@ -30,7 +34,7 @@ test('pausing and resuming excludes both paused intervals from the saved audio',
   });
 
   await page.goto('/');
-  await enterGuestStudio(page);
+  await skipStudioIntro(page);
   await page.getByRole('button', { name: 'Ta opp en vokalidé' }).click();
   await page.getByTestId('record-button').click();
   const pause = page.getByRole('button', { name: 'Sett opptak på pause', exact: true });

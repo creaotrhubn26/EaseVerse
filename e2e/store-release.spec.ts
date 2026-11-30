@@ -1,4 +1,4 @@
-import { enterGuestStudio } from './helpers/launch';
+import { mockStudioAccess, skipStudioIntro } from './helpers/launch';
 import {test,expect} from '@playwright/test';
 const actor={id:'qa-artist-a',name:'QA Artist A',email:'artist-a@example.invalid'};
 for(const fixture of [
@@ -15,7 +15,7 @@ for(const fixture of [
  });
  await page.goto('/');const intro=page.getByRole('button',{name:'Skip intro',exact:true});await intro.click();await expect(intro).toHaveCount(0);
  if(fixture.allowed)await expect(page.getByRole('heading',{name:'En melodi i hodet?',exact:true})).toBeVisible();
- else {await expect(page.getByText(fixture.status==='banned'?'Access blocked':'Waiting for approval',{exact:true})).toBeVisible();await expect(page.getByTestId('record-button')).toHaveCount(0);}
+ else {await expect(page.getByText(fixture.status==='banned'?'Access blocked':'Invitasjon kreves',{exact:true})).toBeVisible();await expect(page.getByTestId('record-button')).toHaveCount(0);}
 });
 test('release access fails closed on service errors and retries',async({page})=>{
  let fail=true;
@@ -32,7 +32,8 @@ for(const enabled of [false,true])test(`cloud analysis is ${enabled?'explicitly 
  await page.addInitScript(()=>localStorage.setItem('@lyricflow_songs',JSON.stringify([{id:'qa-consent',title:'QA local recording',lyrics:'Hold the tone',sections:[],genre:'pop',createdAt:1,updatedAt:1}])));
  await page.route('**/api/**',route=>{const path=new URL(route.request().url()).pathname;
  if(path==='/api/v1/session-score'){requests++;return route.fulfill({json:{transcript:'Hold the tone',provider:'openai',method:'transcription_text_match',insights:{textAccuracy:100,pronunciationClarity:0,timingConsistency:0,topToFix:[]}}});}
- return route.fulfill({status:401,json:{error:'No session in isolated fixture'}});});
+ return route.fulfill({status:404,json:{error:'No fixture for this resource'}});});
+ await mockStudioAccess(page);
  await page.goto('/profile');
  await page.getByRole('tab',{name:'Opptak og timing',exact:true}).click();const consent=page.getByRole('switch',{name:'Øvingsanalyse i skyen',exact:true});await expect(consent).not.toBeChecked();
  if(enabled){await consent.click();await expect(consent).toBeChecked();}
@@ -53,9 +54,10 @@ test('successive takes open their own saved audio and send that same audio for a
    submitted.push(route.request().postDataJSON().audioBase64);
    return route.fulfill({json:{transcript:'Hold the tone',provider:'openai',method:'transcription_text_match'}});
   }
-  return route.fulfill({status:401,json:{error:'No session in isolated fixture'}});
+  return route.fulfill({status:404,json:{error:'No fixture for this resource'}});
  });
- await page.goto('/');await enterGuestStudio(page);
+ await mockStudioAccess(page);
+ await page.goto('/');await skipStudioIntro(page);
  for(const duration of [3600,5600]){
   await page.getByTestId('record-button').click();await expect(page.getByTestId('stop-button')).toBeEnabled();
   await page.waitForTimeout(duration);await page.getByTestId('stop-button').click();

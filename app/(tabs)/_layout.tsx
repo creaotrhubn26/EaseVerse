@@ -5,10 +5,11 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { PlatformPressable } from '@react-navigation/elements';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppGate } from '@/components/AppGate';
 import LogoHeader from '@/components/LogoHeader';
 import { rememberStudioEntry } from '@/lib/studio-entry';
 import { useStudioIntro } from '@/components/StudioIntro';
+import { canEnterStudio, StudioScreen } from '@/components/AppGate';
+import { useAppUser } from '@/lib/use-app-user';
 
 const sections = {
   index: { name: 'Sing', icon: 'mic-outline' },
@@ -69,11 +70,15 @@ function Navigation({ state, navigation, descriptors }: BottomTabBarProps) {
 export default function TabLayout() {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  return <AppGate>
-    {width < 800 && <View style={[s.bar, s.top, { paddingTop: insets.top }]}>
+  const account = useAppUser();
+  const showNavigation = !account.loading && !account.error && canEnterStudio(account.user);
+  return <>
+    {showNavigation && width < 800 && <View style={[s.bar, s.top, { paddingTop: insets.top }]}>
       <View style={[s.inner, s.mobileHeader]}><LogoHeader /><ReplayButton /></View>
     </View>}
-    <Tabs tabBar={props => <Navigation {...props} />} screenOptions={{
+    <Tabs tabBar={props => showNavigation ? <Navigation {...props} /> : null}
+      screenLayout={({ route, children }) => <StudioScreen account={account} screenPath={route.name === 'index' ? '/' : '/' + route.name}>{children}</StudioScreen>}
+      screenOptions={{
       headerShown: false, tabBarPosition: width >= 800 ? 'top' : 'bottom', sceneStyle: { backgroundColor: '#0E0F14' },
     }}>
       <Tabs.Screen name="index" options={{ title: 'Sing', tabBarAccessibilityLabel: 'Sing tab' }} />
@@ -81,7 +86,7 @@ export default function TabLayout() {
       <Tabs.Screen name="sessions" options={{ title: 'Sessions', tabBarAccessibilityLabel: 'Sessions tab' }} />
       <Tabs.Screen name="profile" options={{ title: 'Profil', tabBarAccessibilityLabel: 'Profile tab' }} />
     </Tabs>
-  </AppGate>;
+  </>;
 }
 
 const s = StyleSheet.create({

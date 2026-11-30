@@ -1,7 +1,8 @@
-import { enterGuestStudio } from './helpers/launch';
+import { mockStudioAccess, skipStudioIntro } from './helpers/launch';
 import { test, expect, type Page } from '@playwright/test';
 
 async function seedSong(page: Page, baseURL: string) {
+  await mockStudioAccess(page);
   await page.goto(baseURL);
   await page.evaluate(() => {
     localStorage.setItem('@lyricflow_songs', JSON.stringify([{
@@ -11,7 +12,7 @@ async function seedSong(page: Page, baseURL: string) {
     localStorage.setItem('@lyricflow_settings', JSON.stringify({ cloudAnalysisEnabled: false, countIn: 0 }));
   });
   await page.reload();
-  await enterGuestStudio(page);
+  await skipStudioIntro(page);
   await expect(page.getByTestId('record-button')).toBeVisible();
 }
 
@@ -63,6 +64,7 @@ test('saved microphone audio survives a browser process restart and is removed w
 
     context = await launch();
     page = await context.newPage();
+    await mockStudioAccess(page);
     await page.goto(new URL('/session/' + take.id, origin).href);
     const skip = page.getByRole('button', { name: 'Skip intro', exact: true });
     if (await skip.isVisible()) await skip.click();

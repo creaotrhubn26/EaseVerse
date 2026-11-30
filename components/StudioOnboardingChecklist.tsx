@@ -108,10 +108,10 @@ function Inner() {
 function buildProducerSteps(snap: Snapshot): ChecklistStep[] {
   return [
     {
-      id: "download-companion",
-      label: "Download the Companion app for Pro Tools",
+      id: "pro-tools-review-console",
+      label: "Åpne CreatorHub Review Console (AAX) i Pro Tools",
       done: false, // we can't detect this reliably; producer marks done by clicking
-      onPress: () => router.push("/companion"),
+      onPress: () => router.push("/pro-tools"),
     },
     {
       id: "create-project",
@@ -127,7 +127,7 @@ function buildProducerSteps(snap: Snapshot): ChecklistStep[] {
     },
     {
       id: "first-take",
-      label: "Upload your first take (or let Pro Tools send automatically)",
+      label: "Last opp din første take",
       done: snap.hasTake,
       onPress: () => router.push("/(tabs)"),
     },

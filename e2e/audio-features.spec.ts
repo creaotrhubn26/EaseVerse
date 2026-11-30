@@ -3,7 +3,7 @@
  */
 import { test, expect } from '@playwright/test';
 
-const API_BASE = 'http://127.0.0.1:5051';
+const API_BASE = process.env.E2E_API_BASE || 'http://127.0.0.1:5051';
 
 test.describe('Audio and Pronunciation Features', () => {
   test.beforeEach(async ({ page, context }) => {
@@ -20,31 +20,13 @@ test.describe('Audio and Pronunciation Features', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
     // Wait for app to load
-    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: 'Skip intro' }).click();
   });
 
   test('Recording button is accessible and functional', async ({ page }) => {
-    // Wait for the sing screen to load
-    const candidateTexts = ['Ready to sing', 'No lyrics loaded', 'Session Review'];
-    let found = false;
-    for (const text of candidateTexts) {
-      try {
-        await expect(page.getByText(text).first()).toBeVisible({ timeout: 6_000 });
-        found = true;
-        break;
-      } catch {
-        // Try next candidate
-      }
-    }
-    expect(found).toBe(true);
-
-    // Check record button exists with proper accessibility
-    const recordButton = page.getByTestId('record-button');
-    await expect(recordButton).toBeVisible({ timeout: 5_000 });
-    
-    const ariaLabel = await recordButton.getAttribute('aria-label');
-    expect(ariaLabel).toBeTruthy();
-    expect((ariaLabel || '').toLowerCase()).toContain('record');
+    await page.getByRole('button', { name: 'Ta opp en vokalidé' }).click();
+    await expect(page.getByRole('button', { name: 'Ta opp', exact: true })).toBeEnabled();
+    await expect(page.getByTestId('stop-button')).toBeDisabled();
   });
 
   test('Recording flow creates session with audio analysis', async ({ page }) => {
@@ -52,15 +34,14 @@ test.describe('Audio and Pronunciation Features', () => {
     await page.goto('/lyrics', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(300);
     
-    const titleInput = page.getByPlaceholder('Song title');
+    const titleInput = page.getByPlaceholder('Låttittel');
     await expect(titleInput).toBeVisible({ timeout: 5_000 });
     await titleInput.fill(`Audio Test Song ${Date.now()}`);
     
-    const lyricsArea = page.getByPlaceholder('Write your lyrics here...');
+    const lyricsArea = page.getByPlaceholder('Skriv sangteksten her …');
     await lyricsArea.fill('Testing audio recording\nWith pronunciation analysis\nEvery word should count');
     
-    // Navigate to sing screen
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Øv i Sing' }).click();
     await page.waitForTimeout(300);
     
     // Start recording
@@ -69,7 +50,7 @@ test.describe('Audio and Pronunciation Features', () => {
     
     // Wait for stop button to appear
     const stopButton = page.getByTestId('stop-button');
-    await expect(stopButton).toBeVisible({ timeout: 10_000 });
+    await expect(stopButton).toBeEnabled({ timeout: 10_000 });
     
     // Record for minimum duration (3+ seconds)
     await page.waitForTimeout(3500);
@@ -190,13 +171,14 @@ test.describe('Audio and Pronunciation Features', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(300);
     
+    await page.getByRole('button', { name: 'Ta opp en vokalidé' }).click();
     // Start recording
     const recordButton = page.getByTestId('record-button');
     await recordButton.click();
     
     const stopButton = page.getByTestId('stop-button');
-    await expect(stopButton).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText(/Listening/).first()).toBeVisible({ timeout: 10_000 });
+    await expect(stopButton).toBeEnabled({ timeout: 10_000 });
+    await expect(page.getByText('Tar opp', { exact: true }).first()).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(/\d+:\d\d/).first()).toBeVisible({ timeout: 10_000 });
     
     // Stop recording
@@ -230,10 +212,10 @@ test.describe('Audio and Pronunciation Features', () => {
     
     // Add some lyrics
     await page.goto('/lyrics', { waitUntil: 'domcontentloaded' });
-    const lyricsArea = page.getByPlaceholder('Write your lyrics here...');
+    const lyricsArea = page.getByPlaceholder('Skriv sangteksten her …');
+    await page.getByRole('textbox', { name: 'Låttittel' }).fill('Kort opptak');
     await lyricsArea.fill('Quick test');
-    
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Øv i Sing' }).click();
     await page.waitForTimeout(300);
     
     // Start and immediately stop (too short)
@@ -241,7 +223,7 @@ test.describe('Audio and Pronunciation Features', () => {
     await recordButton.click();
     
     const stopButton = page.getByTestId('stop-button');
-    await expect(stopButton).toBeVisible({ timeout: 5_000 });
+    await expect(stopButton).toBeEnabled({ timeout: 5_000 });
     
     // Wait less than minimum (< 3 seconds)
     await page.waitForTimeout(1500);
@@ -319,6 +301,8 @@ test.describe('Audio permission handling', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(300);
 
+    await page.getByRole('button', { name: 'Skip intro' }).click();
+    await page.getByRole('button', { name: 'Ta opp en vokalidé' }).click();
     const recordButton = page.getByTestId('record-button');
     await expect(recordButton).toBeVisible({ timeout: 5_000 });
     await recordButton.click();
@@ -339,6 +323,10 @@ test.describe('Audio permission handling', () => {
       (window as any).__E2E_API_BASE__ = apiBase;
       (window as any).__E2E_DISABLE_LEARNING__ = true;
 
+      localStorage.setItem('@lyricflow_songs', JSON.stringify([{
+        id: 'timing-qa', title: 'Test med produsenttempo', lyrics: 'En linje', sections: [],
+        bpm: 96, genre: 'pop', createdAt: 1, updatedAt: 1,
+      }]));
       const media = navigator.mediaDevices;
       if (media?.getUserMedia) {
         media.getUserMedia = () =>

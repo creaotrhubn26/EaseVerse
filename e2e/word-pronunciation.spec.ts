@@ -15,7 +15,7 @@ async function setup(page:Page,mode:'voice'|'missing'|'error'='voice'){
   localStorage.setItem('@lyricflow_sessions',JSON.stringify([{id:'qa-word',title:'Word playback',date:1,duration:1,lyrics:'To the stars and way beyond',recordingUri:`data:audio/wav;base64,${btoa(String.fromCharCode(...bytes))}`,genre:'pop',tags:[],favorite:false,transcript:'To the start and way beyond',analysis:{provider:'apple-speech',language:'English',analysedAt:1,comparison:{score:83,expectedWords:6,recognizedWords:6,matchedWords:5,substitutions:1,missingWords:0,extraWords:0,wordsToCheck:['stars']}},insights:{analysisAvailable:true,textAccuracy:83,pronunciationClarity:0,timingConsistency:'low',topToFix:[{word:'stars',reason:'Not matched in the transcript. Listen back and check this word.'}]}}]));
  },{mode});
  await page.route('**/api/**',route=>route.fulfill({status:401,json:{error:'Isolated speech UI fixture'}}));
- await page.goto('/session/qa-word');await page.getByRole('button',{name:'Skip intro',exact:true}).click();
+ await page.goto('/session/qa-word');
  await expect(page.getByRole('button',{name:'Skip intro',exact:true})).toHaveCount(0);
 }
 for(const width of [320,390,768])test(`review playback and practice actions are centred and touch-friendly at ${width}px`,async({page})=>{

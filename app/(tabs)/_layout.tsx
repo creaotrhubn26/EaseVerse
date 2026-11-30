@@ -1,223 +1,98 @@
-import { Tabs } from "expo-router";
-import { BlurView } from "expo-blur";
-import { Image, Platform, StyleSheet, View, type ImageSourcePropType } from "react-native";
-import React, { useEffect } from "react";
-import Animated, {
-  Easing,
-  interpolate,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
-import Colors from "@/constants/colors";
-import { useResponsiveLayout } from "@/lib/responsive";
-import { AppGate } from "@/components/AppGate";
+import React from 'react';
+import { Tabs } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { PlatformPressable } from '@react-navigation/elements';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppGate } from '@/components/AppGate';
+import LogoHeader from '@/components/LogoHeader';
+import { rememberStudioEntry } from '@/lib/studio-entry';
+import { useStudioIntro } from '@/components/StudioIntro';
 
-const tabIconSources = {
-  sing: require('@/assets/images/ux-icons-v1/sing.png'),
-  lyrics: require('@/assets/images/ux-icons-v1/lyrics.png'),
-  sessions: require('@/assets/images/ux-icons-v1/sessions.png'),
-  profile: require('@/assets/images/ux-icons-v1/profile.png'),
+const sections = {
+  index: { name: 'Sing', icon: 'mic-outline' },
+  lyrics: { name: 'Lyrics', icon: 'book-outline' },
+  sessions: { name: 'Sessions', icon: 'pulse-outline' },
+  profile: { name: 'Profil', icon: 'person-circle-outline' },
 } as const;
 
-function AnimatedTabIcon({
-  source,
-  focused,
-  size,
-}: {
-  source: ImageSourcePropType;
-  focused: boolean;
-  size: number;
-}) {
-  const focusProgress = useSharedValue(focused ? 1 : 0);
-
-  useEffect(() => {
-    focusProgress.value = withTiming(focused ? 1 : 0, {
-      duration: 260,
-      easing: Easing.out(Easing.cubic),
-    });
-  }, [focusProgress, focused]);
-
-  const wrapStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: interpolate(focusProgress.value, [0, 1], [0, -2]) },
-      { scale: interpolate(focusProgress.value, [0, 1], [1, 1.08]) },
-    ],
-  }));
-
-  const glowStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(focusProgress.value, [0, 1], [0, 0.7]),
-    transform: [{ scale: interpolate(focusProgress.value, [0, 1], [0.92, 1.06]) }],
-  }));
-
-  return (
-    <Animated.View
-      style={[
-        styles.tabIconWrap,
-        {
-          width: size + 14,
-          height: size + 14,
-          borderRadius: Math.round((size + 14) * 0.36),
-        },
-        wrapStyle,
-      ]}
-    >
-      <Animated.View
-        style={[
-          styles.tabIconGlow,
-          {
-            width: size + 4,
-            height: size + 4,
-            borderRadius: Math.round((size + 4) * 0.34),
-          },
-          glowStyle,
-        ]}
-      />
-      <Image
-        source={source}
-        style={[
-          styles.tabIcon,
-          {
-            width: size,
-            height: size,
-            opacity: focused ? 1 : 0.8,
-            tintColor: focused ? Colors.gradientMid : Colors.textSecondary,
-          },
-        ]}
-        resizeMode="contain"
-        accessible={false}
-      />
-    </Animated.View>
-  );
+function ReplayButton() {
+  const { replay, reduced, recordingBusy } = useStudioIntro();
+  const { width } = useWindowDimensions();
+  return <View style={s.replayControls}>
+    {!reduced && <Pressable accessibilityRole="button" accessibilityLabel="Se introen igjen uten lyd" disabled={recordingBusy}
+      onPress={() => replay(false)} style={[s.replay, recordingBusy && s.disabled]}>
+      <Ionicons name="refresh-outline" color="#C9C3BE" size={17} />
+      {width >= 1100 && <Text style={s.replayText}>Se introen igjen</Text>}
+    </Pressable>}
+    <Pressable accessibilityRole="button" accessibilityLabel="Spill introen med lyd" disabled={recordingBusy}
+    accessibilityState={{ disabled: recordingBusy }} onPress={() => replay(true)} style={[s.replay, recordingBusy && s.disabled]}>
+    <Ionicons name="volume-medium-outline" color="#F2B18A" size={18} />
+    <Text style={s.replayText}>{width >= 800 ? 'Hør introlyden' : 'Introlyd'}</Text>
+  </Pressable></View>;
 }
 
-function ClassicTabLayout() {
-  const isWeb = Platform.OS === "web";
-  const isIOS = Platform.OS === "ios";
-  const responsive = useResponsiveLayout();
-  const tabIconSize = responsive.navIconSize;
-
-  return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarShowLabel: true,
-        tabBarActiveTintColor: Colors.tabActive,
-        tabBarInactiveTintColor: Colors.tabInactive,
-        sceneStyle: { backgroundColor: Colors.background },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontFamily: "Inter_600SemiBold",
-          marginTop: 1,
-          marginBottom: 2,
-        },
-        tabBarItemStyle: {
-          paddingTop: 5,
-        },
-        tabBarStyle: {
-          // On web, an absolute tab bar can overlap and intercept clicks on content near
-          // the bottom of a ScrollView. Keep it in-flow so it's always clickable without
-          // blocking content.
-          position: isWeb ? ("relative" as const) : ("absolute" as const),
-          backgroundColor: isIOS ? "transparent" : Colors.background,
-          borderTopWidth: isWeb ? 1 : 0,
-          borderTopColor: Colors.borderGlass,
-          elevation: 0,
-          ...(isWeb ? { height: responsive.navBarHeight } : {}),
-        },
-        tabBarBackground: () =>
-          isIOS ? (
-            <BlurView
-              intensity={80}
-              tint="dark"
-              style={StyleSheet.absoluteFill}
-            />
-          ) : isWeb ? (
-            <View
-              style={[
-                StyleSheet.absoluteFill,
-                { backgroundColor: Colors.background },
-              ]}
-            />
-          ) : null,
-      }}
-    >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: "Sing",
-          tabBarAccessibilityLabel: "Sing tab",
-          tabBarIcon: ({ focused }) => (
-            <AnimatedTabIcon
-              source={tabIconSources.sing}
-              focused={focused}
-              size={tabIconSize}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="lyrics"
-        options={{
-          title: "Lyrics",
-          tabBarAccessibilityLabel: "Lyrics tab",
-          tabBarIcon: ({ focused }) => (
-            <AnimatedTabIcon
-              source={tabIconSources.lyrics}
-              focused={focused}
-              size={tabIconSize}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="sessions"
-        options={{
-          title: "Sessions",
-          tabBarAccessibilityLabel: "Sessions tab",
-          tabBarIcon: ({ focused }) => (
-            <AnimatedTabIcon
-              source={tabIconSources.sessions}
-              focused={focused}
-              size={tabIconSize}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: "Profile",
-          tabBarAccessibilityLabel: "Profile tab",
-          tabBarIcon: ({ focused }) => (
-            <AnimatedTabIcon
-              source={tabIconSources.profile}
-              focused={focused}
-              size={tabIconSize}
-            />
-          ),
-        }}
-      />
-    </Tabs>
-  );
+function Navigation({ state, navigation, descriptors }: BottomTabBarProps) {
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const desktop = width >= 800;
+  return <View style={[s.bar, desktop ? [s.top, { paddingTop: insets.top }] : [s.bottom, { paddingBottom: Math.max(insets.bottom, 4) }]]}>
+    <View style={[s.inner, !desktop && s.mobileNav]}>
+      {desktop && <LogoHeader />}
+      <View accessibilityRole="tablist" style={[s.tabs, !desktop && s.mobileNav]}>
+        {state.routes.map((route, i) => {
+          const tab = sections[route.name as keyof typeof sections];
+          if (!tab) return null;
+          const selected = state.index === i;
+          return <PlatformPressable key={route.key} role="tab" aria-selected={selected} accessibilityState={{ selected }}
+            accessibilityLabel={descriptors[route.key].options.tabBarAccessibilityLabel} href={route.name === 'index' ? '/' : '/' + route.name}
+            onPress={() => {
+              const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+              if (!event.defaultPrevented) {
+                if (route.name === 'lyrics' || route.name === 'index') rememberStudioEntry(route.name === 'index' ? 'sing' : 'lyrics');
+                if (!selected) navigation.navigate(route.name, route.params);
+              }
+            }}
+            onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
+            style={[s.tab, !desktop && s.mobileTab, selected && desktop && s.selected]}>
+            <Ionicons name={tab.icon} color={selected ? '#FFAD78' : '#A9A5AB'} size={desktop ? 17 : 21} />
+            <Text style={[s.label, !desktop && s.smallLabel, selected && s.activeLabel]}>{tab.name}</Text>
+          </PlatformPressable>;
+        })}
+      </View>
+      {desktop && <ReplayButton />}
+    </View>
+  </View>;
 }
 
 export default function TabLayout() {
-  return (
-    <AppGate>
-      <ClassicTabLayout />
-    </AppGate>
-  );
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  return <AppGate>
+    {width < 800 && <View style={[s.bar, s.top, { paddingTop: insets.top }]}>
+      <View style={[s.inner, s.mobileHeader]}><LogoHeader /><ReplayButton /></View>
+    </View>}
+    <Tabs tabBar={props => <Navigation {...props} />} screenOptions={{
+      headerShown: false, tabBarPosition: width >= 800 ? 'top' : 'bottom', sceneStyle: { backgroundColor: '#0E0F14' },
+    }}>
+      <Tabs.Screen name="index" options={{ title: 'Sing', tabBarAccessibilityLabel: 'Sing tab' }} />
+      <Tabs.Screen name="lyrics" options={{ title: 'Lyrics', tabBarAccessibilityLabel: 'Lyrics tab' }} />
+      <Tabs.Screen name="sessions" options={{ title: 'Sessions', tabBarAccessibilityLabel: 'Sessions tab' }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profil', tabBarAccessibilityLabel: 'Profile tab' }} />
+    </Tabs>
+  </AppGate>;
 }
 
-const styles = StyleSheet.create({
-  tabIconWrap: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tabIconGlow: {
-    position: "absolute",
-    backgroundColor: Colors.accentGlow,
-  },
-  tabIcon: {},
+const s = StyleSheet.create({
+  bar: { backgroundColor: '#111115' }, top: { borderBottomColor: '#302D33', borderBottomWidth: 1 },
+  bottom: { paddingTop: 4, borderTopWidth: 1, borderTopColor: '#302D33' },
+  inner: { minHeight: 64, maxWidth: 1320, width: '100%', alignSelf: 'center', paddingHorizontal: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+  mobileHeader: { minHeight: 50, paddingHorizontal: 16 },
+  tabs: { flexDirection: 'row', alignItems: 'center', gap: 5 }, mobileNav: { width: '100%', minHeight: 48, justifyContent: 'space-evenly', paddingHorizontal: 0, gap: 0 },
+  tab: { minHeight: 44, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 13 },
+  mobileTab: { flex: 1, flexDirection: 'column', gap: 2, paddingHorizontal: 2 },
+  selected: { backgroundColor: '#33241D' }, label: { fontFamily: 'Inter_500Medium', fontSize: 14, color: '#BFBAC0' },
+  smallLabel: { fontSize: 11 }, activeLabel: { color: '#FFB185' }, replayControls: { flexDirection: 'row', alignItems: 'center' }, replay: { minWidth: 44, minHeight: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 8 },
+  replayText: { color: '#DDD6CF', fontFamily: 'Inter_500Medium', fontSize: 13 }, disabled: { opacity: 0.4 },
 });

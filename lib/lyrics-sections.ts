@@ -25,7 +25,7 @@ const REPEATABLE_TYPES = new Set<SongSection['type']>([
   'bridge',
 ]);
 
-function parseSectionHeader(line: string): ExplicitHeader | null {
+export function parseSectionHeader(line: string): ExplicitHeader | null {
   let token = line.trim();
   if (!token) {
     return null;
@@ -35,6 +35,9 @@ function parseSectionHeader(line: string): ExplicitHeader | null {
   }
   token = token.replace(/[:\-]+$/, '').trim();
 
+  token = token.replace(/^(siste refreng|førrefreng|refreng|vers|bro)(?=\s|$)/i, value => ({
+    'siste refreng': 'final chorus', førrefreng: 'pre-chorus', refreng: 'chorus', vers: 'verse', bro: 'bridge',
+  })[value.toLowerCase()] ?? value);
   const match = token.match(
     /^(verse|pre[- ]?chorus|chorus|bridge|final[- ]?chorus|intro|outro)(?:\s+(\d+))?$/i
   );

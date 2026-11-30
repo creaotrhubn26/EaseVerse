@@ -175,22 +175,8 @@ test.describe("UX audit", () => {
     await auditRoute(
       "/",
       async () => {
-        const candidateTexts = ["Ready to sing", "No lyrics loaded", "Session Review"];
-        let found = false;
-
-        for (const text of candidateTexts) {
-          try {
-            await expect(page.getByText(text).first()).toBeVisible({ timeout: 6_000 });
-            found = true;
-            break;
-          } catch {
-            // Try the next candidate.
-          }
-        }
-
-        if (!found) {
-          throw new Error("Sing screen state text not visible.");
-        }
+        await page.getByRole("button", { name: "Skip intro" }).click();
+        await expect(page.getByRole("heading", { name: "En melodi i hodet?" })).toBeVisible();
       },
       "sing-home"
     );
@@ -198,8 +184,8 @@ test.describe("UX audit", () => {
     await auditRoute(
       "/lyrics",
       async () => {
-        await expect(page.getByPlaceholder("Song title")).toBeVisible({ timeout: 20_000 });
-        await expect(page.getByPlaceholder("Write your lyrics here...")).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByPlaceholder("Låttittel")).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByPlaceholder("Skriv sangteksten her …")).toBeVisible({ timeout: 20_000 });
       },
       "lyrics"
     );
@@ -215,8 +201,8 @@ test.describe("UX audit", () => {
     await auditRoute(
       "/profile",
       async () => {
-        await page.getByRole("button", {name:"Studio & lyrics",exact:true}).click();
-        await expect(page.getByRole("button", { name: /Sync Latest Lyrics/i })).toBeVisible({
+        await page.getByRole("button", {name:"Delte sangtekster",exact:true}).click();
+        await expect(page.getByRole("button", { name: /Synkroniser sangtekster/i })).toBeVisible({
           timeout: 20_000,
         });
       },
@@ -261,6 +247,7 @@ test.describe("UX audit", () => {
 
     // Navigation audit (is it easy to move between core tabs from bottom navigation?)
     await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole('tab', { name: 'Sing tab', exact: true })).toBeVisible();
     const navLinks = await page.locator('a[href="/"], a[href="/lyrics"], a[href="/sessions"], a[href="/profile"]').all();
     if (navLinks.length < 4) {
       pushIssue(
@@ -283,105 +270,27 @@ test.describe("UX audit", () => {
       }
     }
 
-    // Brand/logo audit on main sing screen.
-    await page.goto("/", { waitUntil: "domcontentloaded" });
-    
-    // Wait for React Native Web to render the logo (Image component may take a moment to hydrate)
-    await page.waitForTimeout(300);
-    
-    const logoMeta = await page.evaluate(() => {
-      const logoNodes = Array.from(
-        document.querySelectorAll('[aria-label="EaseVerse logo"], img[alt="EaseVerse logo"], img')
-      ) as HTMLElement[];
-      const fromImages = logoNodes
-        .map((node) => {
-          if (!(node instanceof HTMLImageElement)) return null;
-          const src = node.currentSrc || node.src || "";
-          if (!src.includes("easeverse_logo")) return null;
-          const rect = node.getBoundingClientRect();
-          const style = window.getComputedStyle(node);
-          return {
-            width: Math.round(rect.width),
-            height: Math.round(rect.height),
-            top: Math.round(rect.top),
-            left: Math.round(rect.left),
-            display: style.display,
-            visibility: style.visibility,
-            opacity: style.opacity,
-          };
-        })
-        .filter(Boolean) as Array<{ width: number; height: number; top: number; left: number; display: string; visibility: string; opacity: string }>;
+    await page.getByRole("tab", { name: "Sing tab" }).click();
+    const logo = page.getByRole("img", { name: "EaseVerse logo" }).first();
+    await expect(logo).toBeVisible();
+    const logoBounds = await logo.boundingBox();
+    expect(logoBounds!.height).toBeGreaterThanOrEqual(28);
+    expect(logoBounds!.width).toBeGreaterThan(90);
 
-      const fromBackgrounds = Array.from(document.querySelectorAll("*"))
-        .map((node) => {
-          const style = window.getComputedStyle(node as Element);
-          const bg = style.backgroundImage || "";
-          if (!bg.includes("easeverse_logo")) return null;
-          const rect = (node as Element).getBoundingClientRect();
-          return {
-            width: Math.round(rect.width),
-            height: Math.round(rect.height),
-            top: Math.round(rect.top),
-            left: Math.round(rect.left),
-            display: style.display,
-            visibility: style.visibility,
-            opacity: style.opacity,
-          };
-        })
-        .filter(Boolean) as Array<{ width: number; height: number; top: number; left: number; display: string; visibility: string; opacity: string }>;
-
-      return [...fromImages, ...fromBackgrounds];
-    });
-
-    if (logoMeta.length === 0) {
-      pushIssue(issues, "high", "branding", "EaseVerse logo is not visible on sing screen.");
-    } else {
-      const visible = logoMeta.filter((item) => 
-        item.visibility !== "hidden" && 
-        item.display !== "none" &&
-        parseFloat(item.opacity) > 0.1 &&
-        item.width > 0 &&
-        item.height > 0
-      );
-      const largest = visible.sort((a, b) => b.width * b.height - a.width * a.height)[0];
-      if (!largest) {
-        pushIssue(issues, "high", "branding", "Logo exists in DOM but not visibly rendered.");
-      } else {
-        if (largest.width < 90) {
-          pushIssue(
-            issues,
-            "medium",
-            "branding",
-            "Primary logo appears too small to read clearly.",
-            `largest logo width=${largest.width}px`
-          );
-        }
-        if (largest.width > 520) {
-          pushIssue(
-            issues,
-            "low",
-            "branding",
-            "Primary logo may be oversized and dominate hero area.",
-            `largest logo width=${largest.width}px`
-          );
-        }
-      }
-    }
-
-    // Core sync and session flow using direct route navigation.
     const songTitle = `UX Audit Song ${Date.now()}`;
     const initialLyrics = "Hello world\nThis is test";
     const updatedLyrics = `${initialLyrics}\nNew line from collab`;
 
     await page.goto("/lyrics", { waitUntil: "domcontentloaded" });
-    await page.getByPlaceholder("Song title").fill(songTitle);
-    await page.getByPlaceholder("Write your lyrics here...").fill(initialLyrics);
-    await expect(page.getByTestId("lyrics-save-indicator")).toContainText("Saved", {
+    await page.getByPlaceholder("Låttittel").fill(songTitle);
+    await page.getByPlaceholder("Skriv sangteksten her …").fill(initialLyrics);
+    await expect(page.getByTestId("lyrics-save-indicator")).toContainText("Lagret lokalt", {
       timeout: 15_000,
     });
 
     const externalTrackId = `ux-audit-${Date.now()}`;
     const seed = await request.post("/api/v1/collab/lyrics", {
+      headers: { "x-api-key": process.env.EXPO_PUBLIC_API_KEY || "" },
       data: {
         externalTrackId,
         projectId: "proj-ux-audit",
@@ -401,11 +310,11 @@ test.describe("UX audit", () => {
       );
     } else {
       await page.goto("/profile", { waitUntil: "domcontentloaded" });
-      await page.getByRole("button", {name:"Studio & lyrics",exact:true}).click();
-      const syncButton = page.getByRole("button", { name: /Sync Latest Lyrics/i });
+      await page.getByRole("button", {name:"Delte sangtekster",exact:true}).click();
+      const syncButton = page.getByRole("button", { name: /Synkroniser sangtekster/i });
       await syncButton.click();
       try {
-        await expect(page.getByText(/Synced latest lyrics|Lyrics synced|Lyrics sync failed/i)).toBeVisible({
+        await expect(page.getByText(/Sangtekstene er hentet|Ingen delte tekstutkast|Kunne ikke hente sangtekstene/i)).toBeVisible({
           timeout: 20_000,
         });
       } catch (error) {
@@ -420,7 +329,7 @@ test.describe("UX audit", () => {
 
       await page.goto("/lyrics", { waitUntil: "domcontentloaded" });
       try {
-        await expect(page.getByPlaceholder("Write your lyrics here...")).toHaveValue(updatedLyrics, {
+        await expect(page.getByPlaceholder("Skriv sangteksten her …")).toHaveValue(updatedLyrics, {
           timeout: 20_000,
         });
       } catch (error) {
@@ -434,7 +343,7 @@ test.describe("UX audit", () => {
       }
     }
 
-    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.getByRole("tab", { name: "Sing tab" }).click();
     await expect(page.getByRole("heading", { name: songTitle })).toBeVisible({ timeout: 20_000 });
 
     const recordButton = page.getByTestId("record-button");
@@ -474,7 +383,7 @@ test.describe("UX audit", () => {
     // Give a bit more time for the list to render from storage
     await page.waitForTimeout(500);
     
-    const noSessions = page.getByRole('button', {name:'Go to Sing to record your first take',exact:true});
+    const noSessions = page.getByRole('button', {name:'Ta opp i Sing',exact:true});
     if (await noSessions.isVisible()) {
       pushIssue(
         issues,

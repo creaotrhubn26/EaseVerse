@@ -20,17 +20,22 @@ const sections = [
   {
     title: "Data we process",
     body:
-      "If you sign in, we receive your CreatorHub user ID, name, email address and optional profile image. When you use cloud, collaboration or coaching features, we may process project and take metadata, lyrics, transcripts, comments, performance measurements and audio that you choose to analyse, sync or upload. We also process basic request and security information such as IP address, timestamps and error details.",
+      "To open the studio, you sign in with Google through CreatorHub. We receive your CreatorHub user ID, name, email address and optional profile image. When you use cloud, collaboration or coaching features, we may process project and take metadata, lyrics, transcripts, comments, performance measurements and audio that you choose to analyse, sync or upload. We also process basic request and security information such as IP address, timestamps and error details.",
   },
   {
     title: "Voice and coaching data",
     body:
-      "Cloud practice analysis is off by default. If you enable it in Profile, recordings, lyrics, transcripts and practice history are sent securely to EaseVerse for analysis; transcription may be processed by OpenAI. You can turn this off for future local takes. Audio deliberately submitted for EasePocket analysis or studio sharing is sent securely to the EaseVerse API. Temporary audio conversion files are deleted after processing. Coaching events—including lyrics or transcripts, timing results and practice insights—may be stored under your account or a pseudonymous device identifier to provide history and personalised recommendations. Audio uploaded as a shared take or reference track remains stored until it is deleted or the related account is deleted.",
+      "Routine practice recordings are stored on your device. The public release does not upload them automatically for cloud scoring. Audio deliberately submitted for EasePocket analysis or studio sharing is sent securely to the EaseVerse API. Temporary audio conversion files are deleted after processing. Coaching events—including lyrics or transcripts, timing results and practice insights—may be stored under your account or a pseudonymous device identifier to provide history and personalised recommendations. Audio uploaded as a shared take or reference track remains stored until it is deleted or the related account is deleted.",
+  },
+  {
+    title: "Optional web notifications",
+    body:
+      "If you turn on Sound Room notifications in the web app, we store your browser’s push subscription and encryption keys with your account to deliver project updates using your browser’s push service. You can turn notifications off in Sound Room.",
   },
   {
     title: "Why we use the data",
     body:
-      "We use data to provide recording, transcription, coaching, synchronisation and collaboration; operate CreatorHub Workspace and Pro Tools Companion handoffs; secure the service; prevent abuse; and improve reliability. Our legal bases are performance of the service you request, consent for device permissions, legitimate interests in security and product operation, and legal obligations where applicable.",
+      "We use data for recording, transcription, coaching and project collaboration. It helps us connect Sound Room in CreatorHub Workspace with the CreatorHub Review Console AAX plug-in in Pro Tools, secure the service, prevent abuse and improve reliability. Our legal bases are performance of the service you request, consent for device permissions, legitimate interests in security and product operation, and legal obligations where applicable.",
   },
   {
     title: "Service providers and transfers",
@@ -40,7 +45,7 @@ const sections = [
   {
     title: "Retention, security and your choices",
     body:
-      "We retain cloud data only for as long as needed to provide the service, meet legal obligations and protect the platform. Data is encrypted in transit, authentication tokens are stored in protected device storage, and project access is restricted by membership. You can use the core local workflow without signing in, deny microphone access, delete individual local sessions, sign out, or request deletion of your account and associated data.",
+      "We retain cloud data only for as long as needed to provide the service, meet legal obligations and protect the platform. Data is encrypted in transit, authentication tokens are stored in protected device storage, and project access is restricted by membership. You can deny microphone access, delete individual local sessions, sign out or request deletion of your account and associated data. The privacy policy, support and account-deletion instructions are available before sign-in.",
   },
   {
     title: "Your rights",
@@ -59,7 +64,7 @@ export default function PrivacyScreen() {
     <LegalDocumentScreen
       eyebrow="EaseVerse · CreatorHub"
       title="Privacy Policy"
-      updatedAt="10 September 2026"
+      updatedAt="30 November 2026"
       sections={sections}
       footer={
         <View style={styles.note}>

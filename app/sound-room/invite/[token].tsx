@@ -41,6 +41,15 @@ type Invite = {
   linked?: { projectId: string; trackId: string | null } | null;
   completed?: boolean;
 };
+// The shared Sound Room invitation uses the CreatorHub Workspace identity on web and native.
+const workspace = {
+  background: "#0a0f1a",
+  panel: "#0f1729",
+  border: "rgba(255,255,255,0.12)",
+  accent: "#ff8c00",
+  onAccent: "#150d05",
+};
+const creatorHubWordmark = require("@/assets/images/creatorhub-wordmark-light.png");
 const validToken = (token: string) => /^inv_[A-Za-z0-9_-]{16,76}$/.test(token);
 export default function SoundRoomInvitation() {
   const params = useLocalSearchParams<{ token: string }>();
@@ -55,6 +64,8 @@ export default function SoundRoomInvitation() {
     !/norsk|norwegian|^no$|^nb$/i.test(settings.language)
   );
   const t = (no: string, english: string) => (en ? english : no);
+  const [verifiedIdentity, setVerifiedIdentity] = useState<string | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
   const [invite, setInvite] = useState<Invite | null>(null),
     [profile, setProfile] = useState<Profile | null>(null),
     [loading, setLoading] = useState(false),
@@ -68,6 +79,8 @@ export default function SoundRoomInvitation() {
   active.current = identity;
   const path = `/sound-room/invite/${token}`;
   useEffect(() => {
+    setVerifiedIdentity(null);
+    setShowDetails(false);
     setInvite(null);
     setProfile(null);
     setDone(false);
@@ -91,6 +104,7 @@ export default function SoundRoomInvitation() {
           throw new Error(response.status === 404 ? "unavailable" : "load");
         const data = (await response.json()) as Invite;
         if (controller.signal.aborted) return;
+        setVerifiedIdentity(identity);
         setInvite(data);
         setProfile(data.profile);
       } catch (e) {
@@ -106,6 +120,7 @@ export default function SoundRoomInvitation() {
     })();
     return () => controller.abort();
   }, [identity, isLoaded, isSignedIn, getToken, attempt, token]);
+  const verified = auth.isSignedIn && verifiedIdentity === identity && error !== "unavailable";
   const login = async () => {
     setError("");
     try {
@@ -173,12 +188,14 @@ export default function SoundRoomInvitation() {
       setInvite(data);
       setDone(true);
     } catch (e) {
-      if (active.current === who)
+      if (active.current === who) {
+        if (e instanceof Error && e.message === "spotify") setShowDetails(true);
         setError(
           e instanceof Error && ["unavailable", "spotify"].includes(e.message)
             ? e.message
             : "save"
         );
+      }
     } finally {
       savingRef.current = false;
       if (active.current === who) setSaving(false);
@@ -202,6 +219,8 @@ export default function SoundRoomInvitation() {
           "Profilen kunne ikke lagres. Opplysningene er fortsatt her. Prøv igjen.",
           "Could not save your profile. Your changes are still here. Try again."
         )
+      : error === "openApp"
+      ? t("EaseVerse-appen kunne ikke åpnes. Du kan fortsette her i nettleseren.", "Could not open the EaseVerse app. You can continue in this browser.")
       : error === "login"
       ? t(
           "Innloggingen ble ikke fullført. Prøv igjen.",
@@ -221,6 +240,7 @@ export default function SoundRoomInvitation() {
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       style={[
         styles.button,
         secondary && styles.secondary,
@@ -269,277 +289,304 @@ export default function SoundRoomInvitation() {
       >
         <View style={styles.card}>
           <View style={styles.top}>
-            <Text style={styles.eyebrow}>EASEVERSE · SOUND ROOM</Text>
+            <Image accessible accessibilityLabel="CreatorHub Norge" source={creatorHubWordmark} resizeMode="contain" style={styles.wordmark} />
             <View style={styles.languages}>
-              {button("NO", () => setEn(false), en)}
-              {button("EN", () => setEn(true), !en)}
+              {(["NO", "EN"] as const).map((code) => {
+                const selected = en === (code === "EN");
+                return (
+                  <Pressable
+                    key={code}
+                    accessibilityRole="button"
+                    accessibilityLabel={code === "NO" ? "Norsk" : "English"}
+                    accessibilityState={{ selected }}
+                    onPress={() => setEn(code === "EN")}
+                    style={styles.languageButton}
+                  >
+                    <Text style={[styles.language, selected && styles.selectedLanguage]}>{code}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
-          <Text style={styles.title}>
-            {done
-              ? t("Profilen din er lagret", "Your profile is saved")
-              : t(
-                  "Du er invitert til å samarbeide",
-                  "You are invited to collaborate"
+          <View style={styles.panel}>
+            <Text style={styles.eyebrow}>{verified && invite?.projectTitle ? "EaseVerse · Sound Room" : "EaseVerse"}</Text>
+            <Text accessibilityRole="header" style={styles.title}>
+              {!validToken(token) || error === "unavailable"
+                ? t("Invitasjonen er utilgjengelig", "Invitation unavailable")
+                : verified && done
+                ? t("Profilen din er lagret", "Your profile is saved")
+                : verified && invite?.projectTitle
+                ? invite.projectTitle
+                : t("Invitasjon til Sound Room", "Sound Room invitation")}
+            </Text>
+            {!validToken(token) ? (
+              <Text accessibilityRole="alert" style={styles.error}>
+                {t(
+                  "Lenken er ufullstendig. Åpne den fra e-posten på nytt, eller be produsenten om en ny invitasjon.",
+                  "The link is incomplete. Reopen it from your email or ask the producer for a new invitation."
                 )}
-          </Text>
-          {invite ? (
-            <Text style={styles.project}>{invite.projectTitle}</Text>
-          ) : null}
-          {Platform.OS === "web" && validToken(token)
+              </Text>
+            ) : (
+              <>
+                {!auth.isLoaded || loading ? (
+                  <ActivityIndicator
+                    accessibilityLabel={t(
+                      "Laster invitasjonen",
+                      "Loading invitation"
+                    )}
+                    color={workspace.accent}
+                  />
+                ) : null}
+                {auth.isLoaded && !auth.isSignedIn ? (
+                  <>
+                    <Text style={styles.body}>
+                      {t(
+                        "Logg inn i EaseVerse med samme e-postadresse som du fikk invitasjonen på. Da kan du se låten og fylle ut artistprofilen din.",
+                        "Sign in to EaseVerse with the email address that received the invitation to see the song and complete your artist profile."
+                      )}
+                    </Text>
+                    {button(
+                      auth.isSigningIn
+                        ? t("Åpner innlogging…", "Opening sign-in…")
+                        : t(
+                            "Fortsett med CreatorHub",
+                            "Continue with CreatorHub"
+                          ),
+                      () => void login(),
+                      false,
+                      auth.isSigningIn
+                    )}
+                  </>
+                ) : null}
+                {error ? (
+                  <View accessibilityRole="alert" style={styles.notice}>
+                    <Text style={styles.error}>{errorText}</Text>
+                    {error === "load"
+                      ? button(
+                          t("Prøv igjen", "Try again"),
+                          () => setAttempt((a) => a + 1),
+                          true
+                        )
+                      : null}
+                  </View>
+                ) : null}
+                {auth.isSignedIn && !verified ? (
+                  <>
+                    <Text style={styles.account}>
+                      {t("Innlogget som", "Signed in as")} {auth.user?.email}
+                    </Text>
+                    {error === "unavailable"
+                      ? button(
+                          t("Bytt konto", "Switch account"),
+                          () => {
+                            void auth.signOut();
+                          },
+                          true
+                        )
+                      : null}
+                  </>
+                ) : null}
+                {verified && profile && !done ? (
+                  <>
+                    <View style={styles.identity}>
+                      <Text style={styles.role}>{profile.role || t("Bidragsyter", "Contributor")}</Text>
+                      <Text style={styles.account}>{t("Invitert e-post", "Invited email")}: {profile.email}</Text>
+                    </View>
+                    <Text style={styles.body}>
+                      {t("Bekreft navnet ditt slik du vil at det skal vises for produsenten i Sound Room.", "Confirm the name you want your producer to see in Sound Room.")}
+                    </Text>
+                    {field(t("Navn", "Name"), "name")}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: showDetails }}
+                      onPress={() => setShowDetails(!showDetails)}
+                      style={styles.detailsToggle}
+                    >
+                      <Text style={styles.link}>{t("Flere profilopplysninger (valgfritt)", "More profile details (optional)")}</Text>
+                      <Ionicons name={showDetails ? "chevron-up" : "chevron-down"} size={18} color={workspace.accent} />
+                    </Pressable>
+                    {showDetails ? (
+                      <View style={styles.details}>
+                        <Pressable
+                          onPress={() => void photo()}
+                          disabled={saving}
+                          accessibilityRole="button"
+                          accessibilityLabel={t(
+                            "Velg profilbilde",
+                            "Choose profile photo"
+                          )}
+                          style={styles.photo}
+                        >
+                          {profile.avatarUrl ? (
+                            <Image
+                              source={{ uri: profile.avatarUrl }}
+                              style={styles.avatar}
+                            />
+                          ) : (
+                            <Ionicons
+                              name="person-circle-outline"
+                              size={80}
+                              color={workspace.accent}
+                            />
+                          )}
+                          <Text style={styles.link}>
+                            {t("Velg profilbilde", "Choose profile photo")}
+                          </Text>
+                        </Pressable>
+                        {field(
+                          t("Instrument (valgfritt)", "Instrument (optional)"),
+                          "instrument"
+                        )}
+                        <View style={styles.field}>
+                          <Text style={styles.label}>
+                            {t(
+                              "Bidrag – skill med komma",
+                              "Contributions – separate with commas"
+                            )}
+                          </Text>
+                          <TextInput
+                            accessibilityLabel={t("Bidrag", "Contributions")}
+                            value={profile.contributions.join(", ")}
+                            editable={!saving}
+                            onChangeText={(value) =>
+                              set(
+                                "contributions",
+                                value.split(",").map((v) => v.trimStart())
+                              )
+                            }
+                            style={styles.input}
+                          />
+                        </View>
+                        {field(
+                          t("Telefon (valgfritt)", "Phone (optional)"),
+                          "phone",
+                          { keyboardType: "phone-pad" }
+                        )}
+                        {field(
+                          t("Kort om deg (valgfritt)", "About you (optional)"),
+                          "bio",
+                          { multiline: true }
+                        )}
+                        <Text style={styles.section}>
+                          {t(
+                            "Sosiale kontoer (valgfritt)",
+                            "Social accounts (optional)"
+                          )}
+                        </Text>
+                        <SpotifyArtistField value={profile.links.spotify || ""} onChange={(value) => set("links", { ...profile.links, spotify: value })} inviteToken={token} getToken={getToken} en={en} disabled={saving} />
+                        {["instagram", "tiktok", "youtube"].map((key) => (
+                          <View style={styles.field} key={key}>
+                            <Text style={styles.label}>
+                              {key === "tiktok"
+                                ? "TikTok"
+                                : key.charAt(0).toUpperCase() + key.slice(1)}
+                            </Text>
+                            <TextInput
+                              accessibilityLabel={key}
+                              autoCapitalize="none"
+                              autoCorrect={false}
+                              maxLength={600}
+                              editable={!saving}
+                              value={profile.links[key] || ""}
+                              onChangeText={(value) =>
+                                set("links", { ...profile.links, [key]: value })
+                              }
+                              style={styles.input}
+                            />
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+                    {button(
+                      saving
+                        ? t("Lagrer…", "Saving…")
+                        : t(
+                            "Lagre profil og fortsett",
+                            "Save profile and continue"
+                          ),
+                      () => void save(),
+                      false,
+                      saving || !profile.name.trim()
+                    )}
+                    <Text style={styles.footnote}>
+                      {t(
+                        "Opplysningene brukes til å administrere samarbeidet i dette prosjektet. Ingen avtaler signeres eller betalinger gjennomføres her.",
+                        "These details are used to manage this project collaboration. No agreements are signed and no payments are made here."
+                      )}
+                    </Text>
+                  </>
+                ) : null}
+                {verified && done ? (
+                  <>
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={48}
+                      color={Colors.successUnderline}
+                    />
+                    <Text accessibilityLiveRegion="polite" style={styles.body}>
+                      {t(
+                        "Produsenten kan nå se opplysningene dine i Sound Room.",
+                        "Your producer can now see your details in Sound Room."
+                      )}
+                    </Text>
+                    {invite?.projectTitle ? <Text style={styles.project}>{invite.projectTitle}</Text> : null}
+                    {invite?.linked ? (
+                      button(t("Åpne prosjektet", "Open project"), () =>
+                        router.replace({
+                          pathname: "/projects/[id]",
+                          params: { id: invite.linked!.projectId },
+                        })
+                      )
+                    ) : (
+                      <>
+                        <Text style={styles.body}>
+                          {t(
+                            "Prosjektet er ikke aktivert for deg i EaseVerse ennå. Produsenten kan aktivere tilgangen fra Sound Room.",
+                            "This project is not enabled for you in EaseVerse yet. Your producer can enable access in Sound Room."
+                          )}
+                        </Text>
+                        {button(t("Til mine prosjekter", "My projects"), () =>
+                          router.replace("/projects")
+                        )}
+                      </>
+                    )}
+                  </>
+                ) : null}
+              </>
+            )}
+          </View>
+          {Platform.OS === "web" && validToken(token) && error !== "unavailable" && !done
             ? button(
                 t("Åpne i EaseVerse-appen", "Open in the EaseVerse app"),
                 () => {
-                  void Linking.openURL(
-                    `easeverse://sound-room/invite/${token}`
-                  ).catch(() => setError("login"));
+                  void Linking.openURL(`easeverse://sound-room/invite/${token}`).catch(() => setError("openApp"));
                 },
                 true
               )
             : null}
-          {!validToken(token) ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {t(
-                "Invitasjonslenken er ugyldig.",
-                "This invitation link is invalid."
-              )}
-            </Text>
-          ) : (
-            <>
-              {!auth.isLoaded || loading ? (
-                <ActivityIndicator
-                  accessibilityLabel={t(
-                    "Laster invitasjonen",
-                    "Loading invitation"
-                  )}
-                  color={Colors.gradientMid}
-                />
-              ) : null}
-              {auth.isLoaded && !auth.isSignedIn ? (
-                <>
-                  <Text style={styles.body}>
-                    {t(
-                      "Logg inn med e-postadressen invitasjonen ble sendt til. Deretter fyller du ut profilen her i appen.",
-                      "Sign in with the email address that received the invitation. Then complete your profile here in the app."
-                    )}
-                  </Text>
-                  {button(
-                    auth.isSigningIn
-                      ? t("Åpner innlogging…", "Opening sign-in…")
-                      : t(
-                          "Fortsett med CreatorHub",
-                          "Continue with CreatorHub"
-                        ),
-                    () => void login(),
-                    false,
-                    auth.isSigningIn
-                  )}
-                </>
-              ) : null}
-              {error ? (
-                <View accessibilityRole="alert" style={styles.notice}>
-                  <Text style={styles.error}>{errorText}</Text>
-                  {error === "load"
-                    ? button(
-                        t("Prøv igjen", "Try again"),
-                        () => setAttempt((a) => a + 1),
-                        true
-                      )
-                    : null}
-                </View>
-              ) : null}
-              {auth.isSignedIn ? (
-                <>
-                  <Text style={styles.account}>
-                    {t("Innlogget som", "Signed in as")} {auth.user?.email}
-                  </Text>
-                  {error === "unavailable"
-                    ? button(
-                        t("Bytt konto", "Switch account"),
-                        () => {
-                          void auth.signOut();
-                        },
-                        true
-                      )
-                    : null}
-                </>
-              ) : null}
-              {profile && !done ? (
-                <>
-                  <Text style={styles.body}>
-                    {t(
-                      "Produsenten ser profilen din i Sound Room. Rolle og tilgang bestemmes av produsenten.",
-                      "Your producer sees this profile in Sound Room. Your role and access are set by the producer."
-                    )}
-                  </Text>
-                  <Pressable
-                    onPress={() => void photo()}
-                    disabled={saving}
-                    accessibilityRole="button"
-                    accessibilityLabel={t(
-                      "Velg profilbilde",
-                      "Choose profile photo"
-                    )}
-                    style={styles.photo}
-                  >
-                    {profile.avatarUrl ? (
-                      <Image
-                        source={{ uri: profile.avatarUrl }}
-                        style={styles.avatar}
-                      />
-                    ) : (
-                      <Ionicons
-                        name="person-circle-outline"
-                        size={80}
-                        color={Colors.gradientMid}
-                      />
-                    )}
-                    <Text style={styles.link}>
-                      {t("Velg profilbilde", "Choose profile photo")}
-                    </Text>
-                  </Pressable>
-                  <Text style={styles.role}>
-                    {t("Din rolle", "Your role")}:{" "}
-                    {profile.role || t("Bidragsyter", "Contributor")}
-                  </Text>
-                  {field(t("Navn", "Name"), "name")}
-                  {field(
-                    t("Instrument (valgfritt)", "Instrument (optional)"),
-                    "instrument"
-                  )}
-                  <View style={styles.field}>
-                    <Text style={styles.label}>
-                      {t(
-                        "Bidrag – skill med komma",
-                        "Contributions – separate with commas"
-                      )}
-                    </Text>
-                    <TextInput
-                      accessibilityLabel={t("Bidrag", "Contributions")}
-                      value={profile.contributions.join(", ")}
-                      editable={!saving}
-                      onChangeText={(value) =>
-                        set(
-                          "contributions",
-                          value.split(",").map((v) => v.trimStart())
-                        )
-                      }
-                      style={styles.input}
-                    />
-                  </View>
-                  <Text style={styles.account}>
-                    {t("Invitert e-post", "Invited email")}: {profile.email}
-                  </Text>
-                  {field(
-                    t("Telefon (valgfritt)", "Phone (optional)"),
-                    "phone",
-                    { keyboardType: "phone-pad" }
-                  )}
-                  {field(
-                    t("Kort om deg (valgfritt)", "About you (optional)"),
-                    "bio",
-                    { multiline: true }
-                  )}
-                  <Text style={styles.section}>
-                    {t(
-                      "Sosiale kontoer (valgfritt)",
-                      "Social accounts (optional)"
-                    )}
-                  </Text>
-                  <SpotifyArtistField value={profile.links.spotify || ""} onChange={(value) => set("links", { ...profile.links, spotify: value })} inviteToken={token} getToken={getToken} en={en} disabled={saving} />
-                  {["instagram", "tiktok", "youtube"].map((key) => (
-                    <View style={styles.field} key={key}>
-                      <Text style={styles.label}>
-                        {key === "tiktok"
-                          ? "TikTok"
-                          : key.charAt(0).toUpperCase() + key.slice(1)}
-                      </Text>
-                      <TextInput
-                        accessibilityLabel={key}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        maxLength={600}
-                        editable={!saving}
-                        value={profile.links[key] || ""}
-                        onChangeText={(value) =>
-                          set("links", { ...profile.links, [key]: value })
-                        }
-                        style={styles.input}
-                      />
-                    </View>
-                  ))}
-                  {button(
-                    saving
-                      ? t("Lagrer…", "Saving…")
-                      : t(
-                          "Lagre profil og fortsett",
-                          "Save profile and continue"
-                        ),
-                    () => void save(),
-                    false,
-                    saving || !profile.name.trim()
-                  )}
-                  <Text style={styles.footnote}>
-                    {t(
-                      "Opplysningene brukes til å administrere samarbeidet i dette prosjektet. Ingen avtaler signeres eller betalinger gjennomføres her.",
-                      "These details are used to manage this project collaboration. No agreements are signed and no payments are made here."
-                    )}
-                  </Text>
-                </>
-              ) : null}
-              {done ? (
-                <>
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={48}
-                    color={Colors.successUnderline}
-                  />
-                  <Text accessibilityLiveRegion="polite" style={styles.body}>
-                    {t(
-                      "Produsenten kan nå se opplysningene dine i Sound Room.",
-                      "Your producer can now see your details in Sound Room."
-                    )}
-                  </Text>
-                  {invite?.linked ? (
-                    button(t("Åpne prosjektet", "Open project"), () =>
-                      router.replace({
-                        pathname: "/projects/[id]",
-                        params: { id: invite.linked!.projectId },
-                      })
-                    )
-                  ) : (
-                    <>
-                      <Text style={styles.body}>
-                        {t(
-                          "Prosjektet er ikke aktivert for deg i EaseVerse ennå. Produsenten kan aktivere tilgangen fra Sound Room.",
-                          "This project is not enabled for you in EaseVerse yet. Your producer can enable access in Sound Room."
-                        )}
-                      </Text>
-                      {button(t("Til mine prosjekter", "My projects"), () =>
-                        router.replace("/projects")
-                      )}
-                    </>
-                  )}
-                </>
-              ) : null}
-            </>
-          )}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: Colors.background },
-  scroll: { paddingHorizontal: 18, alignItems: "center" },
-  card: { width: "100%", maxWidth: 540, gap: 18 },
-  top: { gap: 12 },
-  languages: { flexDirection: "row", gap: 8 },
+  screen: { flex: 1, backgroundColor: workspace.background },
+  scroll: { paddingHorizontal: 16, alignItems: "center" },
+  card: { width: "100%", maxWidth: 540, gap: 16 },
+  panel: { padding: 20, borderRadius: 16, borderWidth: 1, borderColor: workspace.border, backgroundColor: workspace.panel, gap: 16 },
+  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" },
+  wordmark: { width: 146, height: 44 },
+  languages: { flexDirection: "row" },
+  languageButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  language: { color: Colors.textTertiary, fontFamily: "Inter_500Medium", fontSize: 13 },
+  selectedLanguage: { color: workspace.accent, fontFamily: "Inter_700Bold" },
+  identity: { gap: 4, borderLeftWidth: 2, borderColor: workspace.accent, paddingLeft: 12 },
+  detailsToggle: { flexDirection: "row", gap: 8, minHeight: 44, alignItems: "center", justifyContent: "space-between" },
+  details: { gap: 16 },
   eyebrow: {
-    color: Colors.gradientMid,
-    fontSize: 11,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: 1.2,
+    color: workspace.accent,
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
   },
   title: {
     color: Colors.textPrimary,
@@ -548,7 +595,7 @@ const styles = StyleSheet.create({
     lineHeight: 35,
   },
   project: {
-    color: Colors.gradientMid,
+    color: workspace.accent,
     fontFamily: "Inter_600SemiBold",
     fontSize: 20,
   },
@@ -564,7 +611,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     padding: 12,
     color: Colors.textPrimary,
-    backgroundColor: Colors.surface,
+    backgroundColor: workspace.background,
     borderColor: Colors.borderGlass,
     borderWidth: 1,
     borderRadius: 12,
@@ -578,11 +625,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: Colors.gradientStart,
+    backgroundColor: workspace.accent,
   },
-  buttonText: { color: "#fff", fontFamily: "Inter_700Bold", fontSize: 15 },
+  buttonText: { color: workspace.onAccent, fontFamily: "Inter_700Bold", fontSize: 15 },
   secondary: {
-    backgroundColor: Colors.surface,
+    backgroundColor: workspace.background,
     borderColor: Colors.borderGlass,
     borderWidth: 1,
   },
@@ -598,8 +645,8 @@ const styles = StyleSheet.create({
   error: { color: Colors.dangerUnderline, fontSize: 14, lineHeight: 22 },
   photo: { alignItems: "center", gap: 8, padding: 8 },
   avatar: { width: 88, height: 88, borderRadius: 44 },
-  link: { color: Colors.gradientMid, fontSize: 14 },
-  role: { color: Colors.textSecondary, fontSize: 14 },
+  link: { flexShrink: 1, color: workspace.accent, fontSize: 14 },
+  role: { color: Colors.textPrimary, fontFamily: "Inter_600SemiBold", fontSize: 15 },
   section: {
     color: Colors.textPrimary,
     fontFamily: "Inter_600SemiBold",

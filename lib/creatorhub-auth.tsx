@@ -279,6 +279,15 @@ export function CreatorHubAuthProvider({ children }: { children: React.ReactNode
     });
     if(!response.ok&&response.status!==401)throw new Error("Could not sign out. Please try again.");
     await clearSession();
+    if (Platform.OS === 'web' && 'serviceWorker' in navigator) {
+      try {
+        const registration = await navigator.serviceWorker.getRegistration();
+        const subscription = await registration?.pushManager?.getSubscription();
+        await subscription?.unsubscribe();
+        const notifications = await registration?.getNotifications();
+        notifications?.forEach(notification => notification.close());
+      } catch { /* The service worker independently checks the recipient before display. */ }
+    }
   }, [clearSession]);
 
   const getToken = useCallback(async () => tokenRef.current, []);

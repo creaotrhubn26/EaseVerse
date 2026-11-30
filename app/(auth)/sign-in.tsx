@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AboutEaseVerseLink } from '@/components/AboutEaseVerseLink';
 import LogoHeader from '@/components/LogoHeader';
 import { useStudioIntro } from '@/components/StudioIntro';
 import Colors from '@/constants/colors';
@@ -103,6 +104,7 @@ export default function SignInScreen() {
             )}
           </View>
         </View>
+        <AboutEaseVerseLink />
       </View>
     </ScrollView>
   );

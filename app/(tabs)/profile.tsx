@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
-import Constants from 'expo-constants';
+import { AboutEaseVerseLink } from '@/components/AboutEaseVerseLink';
 import { router } from 'expo-router';
 import Colors from '@/constants/colors';
 import { useApp } from '@/lib/AppContext';
@@ -826,10 +826,6 @@ export default function ProfileScreen() {
     {resource === 'help' && <View style={styles.details}>
           <Text accessibilityRole="header" style={styles.preferenceTitle}>Slik bruker du EaseVerse</Text>
           <HowToUseEaseVerse onNavigate={route=>router.push(route)}/>
-          <View style={styles.aboutCard}>
-            <Text style={styles.aboutTitle}>EaseVerse</Text><Text style={styles.aboutText}>Skriv tekster, ta opp vokal og samarbeid med produsenten i Sound Room.</Text>
-            <Text style={styles.modeHint}>Versjon {Constants.expoConfig?.version??'Unknown'}</Text>
-          </View>
           <SettingRow icon="shield" label="Personvern" value="Les" onPress={handleOpenPrivacy}/>
           <SettingRow icon="trash-2" label="Slett konto og data" value="Se alternativer" onPress={handleOpenAccountDeletion} accessibilityHint="Viser hvordan du kan be om sletting"/>
           <ProfileGroup title="Tekniske detaljer" summary="Tjenesteadresse og API-dokumentasjon" icon="code-slash-outline">
@@ -858,6 +854,7 @@ export default function ProfileScreen() {
           {wide && resources}
         </>} secondary={studio} />
         {!wide && resources}
+        <AboutEaseVerseLink />
       </View>
     </ScrollView>
   </View>;
@@ -893,19 +890,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.borderGlass,
     overflow: 'hidden',
-  },
-  aboutCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.borderGlass,
-    padding: 14,
-    marginBottom: 12,
-  },
-  aboutTitle: {
-    color: Colors.textPrimary,
-    fontSize: 16,
-    fontFamily: 'Inter_700Bold',
   },
   aboutText: {
     color: Colors.textTertiary,

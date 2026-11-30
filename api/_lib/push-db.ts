@@ -1,10 +1,10 @@
 import { Pool } from "pg";
 
 let pool: Pool | null = null;
-let ensured = false;
+let schemaReady: Promise<void> | undefined;
 
-function getPool(): Pool | null {
-  if (!process.env.DATABASE_URL) return null;
+function getPool(): Pool {
+  if (!process.env.DATABASE_URL) throw new Error("Push storage unavailable");
   if (!pool) {
     pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 3 });
   }
@@ -12,10 +12,8 @@ function getPool(): Pool | null {
 }
 
 async function ensureSchema(): Promise<void> {
-  if (ensured) return;
-  const p = getPool();
-  if (!p) return;
-  await p.query(`
+  if (schemaReady) return schemaReady;
+  schemaReady = getPool().query(`
     CREATE TABLE IF NOT EXISTS push_subscriptions (
       endpoint TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
@@ -25,8 +23,11 @@ async function ensureSchema(): Promise<void> {
       last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS push_subs_user_idx ON push_subscriptions (user_id);
-  `);
-  ensured = true;
+  `).then(() => undefined).catch(error => {
+    schemaReady = undefined;
+    throw error;
+  });
+  return schemaReady;
 }
 
 export type PushSubscriptionRow = {
@@ -42,27 +43,33 @@ export async function upsertSubscription(args: {
   userId: string;
   p256dh: string;
   auth: string;
-}): Promise<void> {
+}): Promise<boolean> {
   const p = getPool();
-  if (!p) return;
   await ensureSchema();
-  await p.query(
+  const result = await p.query(
     `INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth)
      VALUES ($1, $2, $3, $4)
      ON CONFLICT (endpoint) DO UPDATE SET
-       user_id = EXCLUDED.user_id,
        p256dh = EXCLUDED.p256dh,
        auth = EXCLUDED.auth,
-       last_seen_at = NOW()`,
+       last_seen_at = NOW()
+     WHERE push_subscriptions.user_id=EXCLUDED.user_id`,
     [args.endpoint, args.userId, args.p256dh, args.auth],
   );
+  return result.rowCount === 1;
 }
 
-export async function deleteSubscription(endpoint: string): Promise<void> {
+export async function hasSubscription(endpoint: string, userId: string): Promise<boolean> {
   const p = getPool();
-  if (!p) return;
   await ensureSchema();
-  await p.query(`DELETE FROM push_subscriptions WHERE endpoint = $1`, [endpoint]);
+  const result = await p.query('SELECT 1 FROM push_subscriptions WHERE endpoint=$1 AND user_id=$2', [endpoint, userId]);
+  return result.rowCount === 1;
+}
+
+export async function deleteSubscription(endpoint: string, userId: string): Promise<void> {
+  const p = getPool();
+  await ensureSchema();
+  await p.query(`DELETE FROM push_subscriptions WHERE endpoint=$1 AND user_id=$2`, [endpoint, userId]);
 }
 
 export async function listSubscriptionsForUsers(
@@ -70,7 +77,6 @@ export async function listSubscriptionsForUsers(
 ): Promise<PushSubscriptionRow[]> {
   if (userIds.length === 0) return [];
   const p = getPool();
-  if (!p) return [];
   await ensureSchema();
   const { rows } = await p.query<{
     endpoint: string;

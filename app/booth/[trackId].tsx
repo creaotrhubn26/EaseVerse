@@ -33,7 +33,7 @@ import { ProjectCover } from "@/components/ProjectCover";
 import { parseSongSections } from "@/lib/lyrics-sections";
 import { generateId } from "@/lib/id";
 import type { Song } from "@/lib/types";
-import { currentPushEndpoint, subscribeToPush, unsubscribeFromPush } from "@/lib/push-client";
+import WebPushControl from "@/components/WebPushControl";
 import { castVote, clearVote, fetchVoteTally, type ConsensusVote } from "@/lib/takes-client";
 import { AUTH_CONFIGURED } from "@/lib/use-app-user";
 import { TakeWaveform, type TakeWaveformHandle } from "@/components/TakeWaveform";
@@ -136,29 +136,6 @@ export default function BoothScreen() {
 
   const auth = useBoothAuth();
   useEffect(() => { setClickOn(false); stopClick(); }, [auth.user?.id, stopClick]);
-  const [pushOn, setPushOn] = useState(false);
-  const [pushBusy, setPushBusy] = useState(false);
-
-  useEffect(() => {
-    void currentPushEndpoint().then((e) => setPushOn(!!e));
-  }, []);
-
-  async function togglePush() {
-    setPushBusy(true);
-    try {
-      const token = await auth.getToken();
-      if (pushOn) {
-        await unsubscribeFromPush(token);
-        setPushOn(false);
-      } else {
-        const sub = await subscribeToPush(token);
-        setPushOn(!!sub);
-      }
-    } finally {
-      setPushBusy(false);
-    }
-  }
-
   const refreshRef = useRef<ReturnType<typeof createBoothRefresh<BoothPayload>> | null>(null);
   const load = useCallback(async () => { await refreshRef.current?.refresh(); }, []);
 
@@ -278,7 +255,7 @@ export default function BoothScreen() {
         <Ionicons name="musical-notes" size={18} color={clickStatus === 'playing' ? Colors.background : Colors.gradientMid} />
         <Text style={[styles.bpm, clickStatus === 'playing' && {color:Colors.background}]}>{effectiveBpm === null ? 'BPM —' : `${effectiveBpm} BPM`}</Text>
       </Pressable>
-      {Platform.OS === 'web' && typeof Notification !== 'undefined' ? <Pressable onPress={togglePush} disabled={pushBusy} style={styles.headerButton} accessibilityRole="button" accessibilityLabel={pushOn ? 'Disable push notifications' : 'Enable push notifications'}><Ionicons name={pushOn ? 'notifications' : 'notifications-outline'} size={20} color={Colors.textSecondary} /></Pressable> : null}
+
     </View>
     <View style={styles.sessionContext} accessibilityLabel={t('Nåværende studioøkt', 'Current studio session')}>
       <ProjectCover projectId={currentRoom?.projectId} style={styles.sessionCover} />
@@ -293,6 +270,7 @@ export default function BoothScreen() {
         </View>
       </View> : null}
     </View>
+    {currentRoom && auth.user?.id ? <WebPushControl key={auth.user.id} accountId={auth.user.id} getToken={auth.getToken} /> : null}
     <View style={styles.panelTabs} accessibilityRole="tablist">
       {(['lyrics', 'feedback', 'takes', 'requests'] as const).map(item => <Pressable key={item} disabled={requestPending && item!=='requests'} onPress={() => setPanel(item)} accessibilityRole="tab" accessibilityState={{ selected: panel === item }} aria-selected={panel === item} accessibilityLabel={item === 'lyrics' ? 'Lyrics' : item === 'feedback' ? 'Producer feedback' : item === 'requests' ? 'Recording requests' : 'Takes'} style={[styles.panelTab, panel === item && styles.panelTabActive]}>
         <Text style={[styles.panelTabLabel, panel === item && styles.panelTabLabelActive]}>{item === 'lyrics' ? 'Lyrics' : item === 'feedback' ? 'Feedback' : item === 'requests' ? 'Requests' : 'Takes'}</Text>

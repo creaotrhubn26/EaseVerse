@@ -19,7 +19,7 @@ import Colors from "@/constants/colors";
 SplashScreen.preventAutoHideAsync();
 
 const darkContentStyle = { backgroundColor: Colors.background };
-const publicScreens = new Set(['(auth)', 'auth/callback', 'sound-room/invite/[token]', 'integrations/creatorhub', 'privacy', 'support', 'account-deletion', '+not-found', '_sitemap']);
+const publicScreens = new Set(['(auth)', 'auth/callback', 'sound-room/invite/[token]', 'integrations/creatorhub', 'privacy', 'about', 'support', 'account-deletion', '+not-found', '_sitemap']);
 function RootLayoutNav() {
   return (
     <Stack

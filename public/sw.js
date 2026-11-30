@@ -104,24 +104,35 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// Push handlers — show a notification when EaseVerse pushes from the server
+// Devices can be shared. Show private details only to the current recipient.
 self.addEventListener("push", (event) => {
-  if (!event.data) return;
-  let payload = {};
-  try {
-    payload = event.data.json();
-  } catch {
-    payload = { title: "EaseVerse", body: event.data.text() };
-  }
-  const title = payload.title || "EaseVerse";
-  const options = {
-    body: payload.body || "",
-    tag: payload.tag,
-    badge: payload.badge || "/pwa-192.png",
-    icon: payload.icon || "/pwa-192.png",
-    data: { url: payload.url || "/" },
-  };
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil((async () => {
+    let payload;
+    let ownNotification = false;
+    try {
+      payload = event.data?.json();
+      if (typeof payload?.recipientId === 'string') {
+        const response = await fetch('/api/auth/session', {
+          credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(4000),
+        });
+        const session = response.ok ? await response.json() : null;
+        ownNotification = session?.authenticated === true && session.user?.id === payload.recipientId && !!payload.details;
+      }
+    } catch { /* Offline and signed-out devices receive a generic notification. */ }
+    let target = '/';
+    if (ownNotification && typeof payload.details.url === 'string') {
+      try {
+        const url = new URL(payload.details.url, self.location.origin);
+        if (url.origin === self.location.origin) target = url.pathname + url.search;
+      } catch { /* Open the studio entry if the notification has no usable route. */ }
+    }
+    await self.registration.showNotification(ownNotification ? payload.details.title || 'EaseVerse' : 'EaseVerse', {
+      body: ownNotification ? payload.details.body || '' : 'Åpne EaseVerse for å se studiooppdateringer.',
+      icon: '/pwa-192.png', badge: '/pwa-192.png',
+      tag: ownNotification ? payload.details.tag : 'easeverse-studio',
+      data: { url: target },
+    });
+  })());
 });
 
 self.addEventListener("notificationclick", (event) => {

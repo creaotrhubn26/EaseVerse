@@ -1,4 +1,5 @@
 import webpush from "web-push";
+import { allowedPushEndpoint } from "./push-endpoint.js";
 import { deleteSubscription, listSubscriptionsForUsers, type PushSubscriptionRow } from "./push-db.js";
 
 let initialized = false;
@@ -35,24 +36,31 @@ export async function pushToUsers(args: {
   let pruned = 0;
   await Promise.all(
     subs.map(async (sub: PushSubscriptionRow) => {
+      if (!allowedPushEndpoint(sub.endpoint)) {
+        await deleteSubscription(sub.endpoint, sub.userId);
+        pruned++;
+        return;
+      }
       try {
         await webpush.sendNotification(
           {
             endpoint: sub.endpoint,
             keys: { p256dh: sub.p256dh, auth: sub.auth },
           },
-          JSON.stringify(args.payload),
-          { TTL: 60 * 60 * 24 },
+          // Older service workers only read these generic top-level fields.
+          JSON.stringify({ title: 'EaseVerse', body: 'Åpne EaseVerse for å se studiooppdateringer.',
+            recipientId: sub.userId, details: args.payload }),
+          { TTL: 60 * 60 * 24, timeout: 4000 },
         );
         sent++;
       } catch (err: unknown) {
         const status = (err as { statusCode?: number }).statusCode;
         if (status === 404 || status === 410) {
           // Endpoint gone — prune so we don't retry forever.
-          await deleteSubscription(sub.endpoint);
+          await deleteSubscription(sub.endpoint, sub.userId);
           pruned++;
         } else {
-          console.warn("[push] send failed", sub.endpoint, err);
+          console.warn("[push] send failed", status ?? "network error");
         }
       }
     }),

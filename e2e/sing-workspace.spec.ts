@@ -74,7 +74,8 @@ test('first-use welcome opens a real vocal memo and stores a cue in its session'
   await expect(page.getByText(/Logg inn med e-postadressen/)).toBeVisible();
   await page.getByRole('button',{name:'Ta opp en vokalidé',exact:true}).click();
   await expect(page.getByRole('heading',{name:/^Vokalidé/})).toBeVisible();
-  await expect(page.getByTestId('stop-button')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Sett opptak på pause', exact: true })).toBeDisabled();
+  await expect(page.getByTestId('stop-button')).toHaveCount(0);
   await page.getByTestId('record-button').click();
   await expect(page.getByTestId('stop-button')).toBeEnabled();
   await expect(page.getByText('0:01',{exact:true})).toBeVisible({timeout:15000});

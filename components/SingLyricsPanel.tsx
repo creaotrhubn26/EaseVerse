@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Colors from '@/constants/colors';
@@ -25,6 +25,9 @@ export function SingLyricsPanel({ lines, liveLine, followsVoice, editable, onEdi
   }
   const voicePosition = content.findIndex(index => index >= liveLine);
   const position = Math.max(0, Math.min(content.length - 1, followsVoice ? (voicePosition < 0 ? content.length - 1 : voicePosition) : manual));
+  useEffect(() => {
+    if (followsVoice) setManual(position);
+  }, [followsVoice, position]);
   const section = sections.filter(item => item.position <= position).pop();
   const sectionChoices = sections.filter(item => item.position < content.length);
   const go = (index: number) => { setManual(index); setSectionsOpen(false); };

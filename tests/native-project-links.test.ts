@@ -71,3 +71,15 @@ test('opens the public About screen on iOS cold launch', () => {
   assert.equal(resolveNativeIntent('easeverse://about', true), '/about');
   assert.equal(resolveNativeIntent('https://easeverse.netlify.app/about', true), '/about');
 });
+
+test('cold and warm links keep the artist inbox and an assigned camera request', () => {
+  const target = '/audition/11111111-1111-4111-8111-111111111111?projectId=prj_42&capture=1';
+  for (const initial of [true, false]) {
+    assert.equal(resolveNativeIntent('easeverse://audition', initial), '/audition');
+    assert.equal(resolveNativeIntent('https://easeverse.netlify.app/audition', initial), '/audition');
+    assert.equal(resolveNativeIntent('easeverse://' + target.slice(1), initial), target);
+    assert.equal(resolveNativeIntent('https://easeverse.netlify.app' + target, initial), target);
+    assert.equal(resolveNativeIntent(target + '&projectId=other', initial), '/');
+    assert.equal(resolveNativeIntent('https://other.example' + target, initial), '/');
+  }
+});

@@ -45,6 +45,27 @@ export async function soundRoomStorage(
     )
   )
     throw new Error("invalid_storage_operation");
+  return postSoundRoomOperation("storage", operation, context, input, options);
+}
+
+type ServiceOptions = { apiUrl?: string; apiKey?: string; fetchImpl?: typeof fetch };
+export function soundRoomAuditions(
+  operation: string,
+  context: SoundRoomContext,
+  input: Record<string, unknown> = {},
+  options: ServiceOptions = {},
+) {
+  const id = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
+  if (operation !== "list" && !new RegExp("^" + id + "/(?:uploads|submit|takes/" + id + "/playback)$", "i").test(operation)) {
+    throw new Error("invalid_audition_operation");
+  }
+  return postSoundRoomOperation("auditions", operation, context, input, options);
+}
+
+async function postSoundRoomOperation(
+  namespace: "storage" | "auditions", operation: string, context: SoundRoomContext,
+  input: Record<string, unknown>, options: ServiceOptions,
+): Promise<Record<string, any>> {
   const base = (options.apiUrl ?? creatorHubApiUrl() ?? "").replace(/\/+$/, "");
   const key = (options.apiKey ?? process.env.EXTERNAL_API_KEY ?? "").trim();
   if (!base || !key)
@@ -59,7 +80,7 @@ export async function soundRoomStorage(
   )
     throw new Error("Invalid CreatorHub storage destination");
   const response = await (options.fetchImpl ?? fetch)(
-    `${base}/api/integrations/easeverse/storage/${operation}`,
+    `${base}/api/integrations/easeverse/${namespace}/${operation}`,
     {
       method: "POST",
       redirect: "error",

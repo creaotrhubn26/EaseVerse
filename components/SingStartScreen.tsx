@@ -66,6 +66,7 @@ export function SingStartScreen({ onCaptureIdea, onChooseSong, onboarding, notic
         </View>
 
         <View style={[s.tools, wide && s.toolsWide]}>
+          <Action icon="videocam-outline" title="Auditions" onPress={() => router.push('/audition')} />
           <Action icon="musical-notes-outline" title="Åpne en lagret låt" onPress={onChooseSong} />
           <Action icon="pulse-outline" title="Oppvarming" onPress={() => router.push('/warmup')} />
           <Action icon="leaf-outline" title="Finn fokus" onPress={() => router.push('/mindfulness')} />

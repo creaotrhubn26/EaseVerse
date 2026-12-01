@@ -31,7 +31,8 @@ test.describe('Audio and Pronunciation Features', () => {
   test('Recording button is accessible and functional', async ({ page }) => {
     await page.getByRole('button', { name: 'Ta opp en vokalidé' }).click();
     await expect(page.getByRole('button', { name: 'Ta opp', exact: true })).toBeEnabled();
-    await expect(page.getByTestId('stop-button')).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Sett opptak på pause', exact: true })).toBeDisabled();
+    await expect(page.getByTestId('stop-button')).toHaveCount(0);
   });
 
   test('Recording flow creates session with audio analysis', async ({ page }) => {

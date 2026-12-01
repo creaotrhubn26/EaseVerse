@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
+import { Text } from "react-native";
+import Colors from "@/constants/colors";
 import { OnboardingChecklist, type ChecklistStep } from "./OnboardingChecklist";
 import { AUTH_CONFIGURED } from "@/lib/use-app-user";
-import { listProjects, type ProjectListItem, type ProjectRole } from "@/lib/projects-client";
+import { listProjects, type ProjectListItem } from "@/lib/projects-client";
 import { fetchTakes } from "@/lib/takes-client";
 
 const DISMISS_KEY = "@easeverse_studio_onboarding_dismissed_v1";
@@ -12,16 +14,23 @@ type Snapshot = {
   loaded: boolean;
   role: "producer" | "vocalist" | "band" | "observer" | "unknown";
   hasProject: boolean;
+  singleProducerProjectId?: string;
   hasInvitedMember: boolean;
   hasTake: boolean;
 };
 
-export function StudioOnboardingChecklist() {
+type MicrophoneSetup = {
+  micGranted: boolean;
+  requestMicrophone: () => Promise<boolean>;
+};
+
+export function StudioOnboardingChecklist(props: MicrophoneSetup) {
   if (!AUTH_CONFIGURED) return null;
-  return <Inner />;
+  return <Inner {...props} />;
 }
 
-function Inner() {
+function Inner({ micGranted, requestMicrophone }: MicrophoneSetup) {
+  const [micDenied, setMicDenied] = useState(false);
   const { useAuth } = require("@/lib/creatorhub-auth") as typeof import("@/lib/creatorhub-auth");
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [snap, setSnap] = useState<Snapshot>({
@@ -48,7 +57,8 @@ function Inner() {
         listProjects(token).catch(() => [] as ProjectListItem[]),
         fetchTakes(token).catch(() => []),
       ]);
-      const role: Snapshot["role"] = projects.some((p) => p.role === "producer")
+      const producerProjects = projects.filter((project) => project.role === "producer");
+      const role: Snapshot["role"] = producerProjects.length > 0
         ? "producer"
         : projects.some((p) => p.role === "vocalist")
           ? "vocalist"
@@ -61,6 +71,7 @@ function Inner() {
       setSnap({
         loaded: true,
         role,
+        singleProducerProjectId: producerProjects.length === 1 ? producerProjects[0].id : undefined,
         hasProject: projects.length > 0,
         hasInvitedMember: hasInvited,
         hasTake: takes.length > 0,
@@ -81,7 +92,9 @@ function Inner() {
   const isVocalistFlow = snap.role === "vocalist" || snap.role === "band" || snap.role === "observer";
 
   const steps: ChecklistStep[] = isVocalistFlow
-    ? buildVocalistSteps(snap)
+    ? buildVocalistSteps(snap, micGranted, () => {
+        void requestMicrophone().then((granted) => setMicDenied(!granted));
+      })
     : buildProducerSteps(snap);
 
   const allDone = steps.every((s) => s.done);
@@ -96,12 +109,19 @@ function Inner() {
   };
 
   return (
-    <OnboardingChecklist
-      steps={steps}
-      onDismiss={onDismiss}
-      title={isVocalistFlow ? "Welcome to the vocal session" : "Set up your studio session"}
-      subtitleFormatter={(d, t) => `${d}/${t} steps completed${isVocalistFlow ? " · you'll be invited by the producer" : ""}`}
-    />
+    <>
+      <OnboardingChecklist
+        steps={steps}
+        onDismiss={onDismiss}
+        title={isVocalistFlow ? "Welcome to the vocal session" : "Set up your studio session"}
+        subtitleFormatter={(d, t) => `${d}/${t} steps completed${isVocalistFlow ? " · you'll be invited by the producer" : ""}`}
+      />
+      {isVocalistFlow && micDenied && !micGranted && (
+        <Text accessibilityRole="alert" style={{ color: Colors.textSecondary }}>
+          Mikrofontilgang ble ikke gitt. Gi EaseVerse tilgang i innstillingene og prøv igjen.
+        </Text>
+      )}
+    </>
   );
 }
 
@@ -127,14 +147,16 @@ function buildProducerSteps(snap: Snapshot): ChecklistStep[] {
     },
     {
       id: "first-take",
-      label: "Last opp din første take",
+      label: "Åpne prosjekt for din første take",
       done: snap.hasTake,
-      onPress: () => router.push("/(tabs)"),
+      onPress: () => snap.singleProducerProjectId
+        ? router.push({ pathname: "/projects/[id]", params: { id: snap.singleProducerProjectId } })
+        : router.push("/projects"),
     },
   ];
 }
 
-function buildVocalistSteps(snap: Snapshot): ChecklistStep[] {
+function buildVocalistSteps(snap: Snapshot, micGranted: boolean, requestMicrophone: () => void): ChecklistStep[] {
   return [
     {
       id: "open-booth",
@@ -144,8 +166,8 @@ function buildVocalistSteps(snap: Snapshot): ChecklistStep[] {
     {
       id: "mic-permission",
       label: "Allow microphone access",
-      done: false,
-      onPress: () => router.push("/(tabs)"),
+      done: micGranted,
+      onPress: requestMicrophone,
     },
     {
       id: "first-take",

@@ -25,6 +25,7 @@ import {
   type ProjectRole,
 } from "@/lib/projects-client";
 import { getActiveSession, startSession } from "@/lib/sessions-client";
+import { ProjectAuditions } from "@/components/ProjectAuditions";
 import { ProjectCover } from "@/components/ProjectCover";
 import { StudioBookingsCard } from "@/components/StudioBookingsCard";
 import { ProToolsProjectSyncCard } from "@/components/ProToolsProjectSyncCard";
@@ -235,6 +236,7 @@ function ProjectDetailInner() {
       ) : null}
 
       {linkedTrackId ? <Pressable accessibilityRole="button" accessibilityLabel="Open lyrics, audio and producer feedback" style={styles.primaryBtn} onPress={() => router.push({ pathname: '/booth/[trackId]', params: { trackId: linkedTrackId, projectId: String(id) } })}><Text style={styles.primaryBtnText}>Lyrics & producer feedback</Text></Pressable> : null}
+        {linkedTrackId && (viewerRole === "vocalist" || viewerRole === "band_member") ? <ProjectAuditions key={project.id} projectId={project.id} /> : null}
         {linkedTrackId ? <StudioBookingsCard key={project.id} projectId={project.id} /> : null}
         <ProToolsProjectSyncCard projectId={project.id} />
         {linkedTrackId ? <MusicIdentityCard key={project.id} projectId={project.id} /> : null}

@@ -1,6 +1,6 @@
 import { useAuth } from '@/lib/creatorhub-auth';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { StyleSheet, Text, View, Pressable, Platform, ScrollView } from 'react-native';
+import { StyleSheet, Text, View, Pressable, Platform, ScrollView, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -56,7 +56,7 @@ export default function SingScreen() {
   const studioSong = takeSnapshot?.song ?? activeSong;
   const takeLanguage = takeSnapshot?.language ?? settings.language;
   const takeAccentGoal = takeSnapshot?.accentGoal ?? settings.accentGoal;
-  const recording = useRecording();
+  const recording = useRecording({ audioRequired: true });
   const {start: startClick, stop: stopMetronome, error: metronomeError} = useMetronome();
   const [metronomePreview, setMetronomePreview] = useState(false);
   const [preparingRecording, setPreparingRecording] = useState(false);
@@ -122,6 +122,7 @@ export default function SingScreen() {
     };
   }, []);
   const [liveTranscript, setLiveTranscript] = useState('');
+  const transcriptRef = useRef('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [liveTrackingSupported, setLiveTrackingSupported] = useState(false);
   const coachTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -139,8 +140,14 @@ export default function SingScreen() {
     return () => setRecordingBusy(false);
   }, [setRecordingBusy, preparingRecording, isRecording, countInRemaining, warmupPlaying]);
   const screenFocused = useIsFocused();
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', state => {
+      if (state !== 'active') cancelCountInRef.current = true;
+    });
+    return () => { listener.remove(); cancelCountInRef.current = true; };
+  }, []);
   const duration = recording.duration;
-  const pitchReading = usePitchDetection(isRecording && !isPaused);
+  const pitchReading = usePitchDetection(isRecording && !isPaused, recording.inputStream);
   const vibratoReading = useVibratoDetection(pitchReading);
 
   const draftProgress = useRef({ transcript: '', duration: 0, markers: [] as number[] });
@@ -255,106 +262,59 @@ export default function SingScreen() {
   }, [genre, liveProgress.activeFlatIndex, liveProgress.confirmedIndices, lyricsText]);
 
   useEffect(() => {
-    const webGlobal = globalThis as {
-      SpeechRecognition?: new () => any;
-      webkitSpeechRecognition?: new () => any;
-    };
-    const SpeechRecognitionCtor =
-      webGlobal.SpeechRecognition || webGlobal.webkitSpeechRecognition;
-    setLiveTrackingSupported(Boolean(Platform.OS === 'web' && SpeechRecognitionCtor));
-  }, []);
-
-  useEffect(() => {
-    if (Platform.OS !== 'web') {
-      return;
-    }
-
-    const webGlobal = globalThis as {
-      SpeechRecognition?: new () => any;
-      webkitSpeechRecognition?: new () => any;
-    };
-    const SpeechRecognitionCtor =
-      webGlobal.SpeechRecognition || webGlobal.webkitSpeechRecognition;
-
-    if (!SpeechRecognitionCtor) {
-      return;
-    }
-
-    const shouldTrack = isRecording && !isPaused;
-    if (!shouldTrack) {
-      if (liveRecognizerRestartRef.current) {
-        clearTimeout(liveRecognizerRestartRef.current);
-        liveRecognizerRestartRef.current = null;
-      }
-      if (liveRecognizerRef.current && liveRecognizerActiveRef.current) {
-        try {
-          liveRecognizerRef.current.stop();
-        } catch {
-          // Ignore stop errors from browser speech APIs.
-        }
-      }
-      liveRecognizerActiveRef.current = false;
-      return;
-    }
-
-    const recognizer = liveRecognizerRef.current ?? new SpeechRecognitionCtor();
+    if (Platform.OS !== 'web' || !isRecording || isPaused) return;
+    const browser = globalThis as { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any };
+    const SpeechRecognition = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
+    const recognizer = new SpeechRecognition();
     recognizer.continuous = true;
     recognizer.interimResults = true;
     recognizer.lang = resolveSpeechRecognitionLang(takeLanguage, takeAccentGoal);
-    recognizer.onresult = (event: any) => {
-      let transcript = '';
-      for (let i = 0; i < event.results.length; i += 1) {
-        const candidate = event.results[i]?.[0]?.transcript;
-        if (typeof candidate === 'string') {
-          transcript += `${candidate} `;
-        }
-      }
-      setLiveTranscript(transcript.trim());
-    };
-    recognizer.onerror = () => {
-      // Errors are expected in noisy environments and when permissions change.
-    };
-    recognizer.onend = () => {
-      liveRecognizerActiveRef.current = false;
-      if (!(isRecording && !isPaused)) {
-        return;
-      }
-      if (liveRecognizerRestartRef.current) {
-        clearTimeout(liveRecognizerRestartRef.current);
-      }
-      liveRecognizerRestartRef.current = setTimeout(() => {
-        try {
-          recognizer.start();
-          liveRecognizerActiveRef.current = true;
-        } catch {
-          // Ignore restarts blocked by browser speech recognition state.
-        }
-      }, 200);
-    };
-
-    liveRecognizerRef.current = recognizer;
-    if (!liveRecognizerActiveRef.current) {
+    let active = true;
+    let previous = transcriptRef.current;
+    const start = () => {
+      if (!active) return;
+      previous = transcriptRef.current;
       try {
         recognizer.start();
         liveRecognizerActiveRef.current = true;
       } catch {
-        // Ignore start errors when browser speech recognition is busy.
+        setLiveTrackingSupported(false);
       }
-    }
-
+    };
+    recognizer.onresult = (event: any) => {
+      if (!active) return;
+      const words: string[] = [];
+      for (const result of Array.from(event.results) as any[]) {
+        if (result[0]?.transcript) words.push(result[0].transcript.trim());
+      }
+      transcriptRef.current = [previous, ...words].filter(Boolean).join(' ');
+      setLiveTranscript(transcriptRef.current);
+      setLiveTrackingSupported(true);
+    };
+    recognizer.onerror = (event: {error: string}) => {
+      if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'language-not-supported'].includes(event.error)) {
+        active = false;
+        setLiveTrackingSupported(false);
+      }
+    };
+    recognizer.onend = () => {
+      liveRecognizerActiveRef.current = false;
+      if (active) liveRecognizerRestartRef.current = setTimeout(start, 200);
+    };
+    liveRecognizerRef.current = recognizer;
+    start();
     return () => {
-      if (liveRecognizerRestartRef.current) {
-        clearTimeout(liveRecognizerRestartRef.current);
-        liveRecognizerRestartRef.current = null;
+      active = false;
+      setLiveTrackingSupported(false);
+      recognizer.onresult = recognizer.onend = recognizer.onerror = null;
+      if (liveRecognizerRestartRef.current) clearTimeout(liveRecognizerRestartRef.current);
+      liveRecognizerRestartRef.current = null;
+      liveRecognizerRef.current = null;
+      if (liveRecognizerActiveRef.current) {
+        try { recognizer.stop(); } catch { /* The browser may already have ended recognition. */ }
       }
-      if (liveRecognizerRef.current && liveRecognizerActiveRef.current) {
-        try {
-          liveRecognizerRef.current.stop();
-        } catch {
-          // Ignore stop errors from browser speech APIs.
-        }
-        liveRecognizerActiveRef.current = false;
-      }
+      liveRecognizerActiveRef.current = false;
     };
   }, [isPaused, isRecording, takeAccentGoal, takeLanguage]);
 
@@ -542,6 +502,7 @@ export default function SingScreen() {
       });
     }
 
+    transcriptRef.current = '';
     setLiveTranscript('');
     setMarkers([]);
     setTakeSnapshot(null);
@@ -605,7 +566,8 @@ export default function SingScreen() {
       setMetronomePreview(false);
       cancelCountInRef.current = false;
       try {
-      setLiveTranscript('');
+      transcriptRef.current = '';
+    setLiveTranscript('');
       coachHintIndexRef.current = 0;
 
       if (settings.metronomeEnabled && bpmValue) {
@@ -662,6 +624,7 @@ export default function SingScreen() {
       }
       liveRecognizerActiveRef.current = false;
     }
+    transcriptRef.current = '';
     setLiveTranscript('');
     setCoachHint(null);
     coachHintIndexRef.current = 0;
@@ -790,7 +753,7 @@ export default function SingScreen() {
     return (
       <View style={styles.container}>
         <SingStartScreen onCaptureIdea={prepareVoiceMemo} onChooseSong={() => setShowSongPicker(true)}
-          onboarding={<>{personalSetup}{AUTH_CONFIGURED ? <StudioOnboardingChecklist /> : null}</>}
+          onboarding={<>{personalSetup}{AUTH_CONFIGURED ? <StudioOnboardingChecklist micGranted={recording.hasPermission === true} requestMicrophone={recording.requestPermission} /> : null}</>}
           notices={<>{takeRecovery}{AUTH_CONFIGURED ? <WhatsNewBanner /> : null}{draftNotice}</>}
         />
         <SongPickerModal visible={showSongPicker} songs={songs} onSelect={setActiveSong} onClose={() => setShowSongPicker(false)} />
@@ -857,7 +820,7 @@ export default function SingScreen() {
         <Ionicons aria-hidden name={icon} size={19} color={Colors.gradientMid}/><Text style={styles.label}>{title}</Text>
       </Pressable>)}
       {personalSetup}
-      {AUTH_CONFIGURED && <><StudioOnboardingChecklist/><WhatsNewBanner/></>}
+      {AUTH_CONFIGURED && <><StudioOnboardingChecklist micGranted={recording.hasPermission === true} requestMicrophone={recording.requestPermission}/><WhatsNewBanner/></>}
       {onboardingFlags && !onboardingFlags.postureReminderDismissed && <PostureReminder onDismiss={() => {
         void Storage.updateOnboardingFlags({ postureReminderDismissed: true }).then(setOnboardingFlags);
       }}/>}
@@ -879,13 +842,15 @@ export default function SingScreen() {
               <Text style={styles.meta}>{genreProfile.label}{bpmValue ? ' · ' + bpmValue + ' BPM' : ''}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Bytt låt" disabled={locked} style={styles.heroAction} onPress={() => setShowSongPicker(true)}>
                 <Ionicons aria-hidden name="swap-vertical" size={16} color={Colors.gradientMid}/><Text style={styles.link}>Bytt låt</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Auditions" disabled={locked} style={styles.heroAction} onPress={() => router.push('/audition')}>
+                <Ionicons aria-hidden name="videocam-outline" size={16} color={Colors.gradientMid}/><Text style={styles.link}>Auditions</Text></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Ny vokalidé" disabled={locked || !!unsavedTake} style={styles.heroAction} onPress={prepareVoiceMemo}>
                 <Ionicons aria-hidden name="mic-outline" size={16} color={Colors.gradientMid}/><Text style={styles.link}>Ny vokalidé</Text></Pressable>
             </View>
           </StudioHero>
           <StudioColumns primary={<>
             <SingLyricsPanel key={studioSong?.id} lines={lines} liveLine={activeLineIndex}
-              followsVoice={isRecording && liveTrackingSupported && !!liveTranscript.trim()} editable={!locked} onEdit={() => setShowInlineEditor(true)}/>
+              followsVoice={isRecording && !isPaused && liveTrackingSupported && !!liveTranscript.trim()} editable={!locked} onEdit={() => setShowInlineEditor(true)}/>
             {isRecording && !isPaused && <PitchOverlay reading={pitchReading} vibrato={vibratoReading}/>}
             {!!coachHint && <CoachPill hint={coachHint} visible/>}
             {wide && transport}

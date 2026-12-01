@@ -235,3 +235,47 @@ export async function getInvitedStudioProjects(userId: string): Promise<string[]
   );
   return rows.map(row => row.project_id);
 }
+
+// Every artist-facing audition action uses the personal invitation and the producer's current project link.
+const artistAuditionMembership = `FROM project_members m
+  JOIN projects p ON p.id=m.project_id
+  JOIN creatorhub_project_links l ON l.easeverse_project_id=p.id AND l.owner_user_id=p.owner_user_id
+  WHERE m.user_id=$1 AND m.user_id<>p.owner_user_id AND m.invited_by_user_id=p.owner_user_id
+    AND m.role IN ('vocalist','band_member')
+    AND NULLIF(l.audio_review_project_id,'') IS NOT NULL AND NULLIF(l.external_track_id,'') IS NOT NULL`;
+
+export async function auditionArtistContext(projectId: string, userId: string) {
+  const db = getPool();
+  if (!db) throw new Error("Project access unavailable");
+  await ensureSchema();
+  const { rows } = await db.query<{ownerUserId: string; audioReviewProjectId: string; externalTrackId: string}>(
+    `SELECT l.owner_user_id AS "ownerUserId", l.audio_review_project_id AS "audioReviewProjectId",
+            l.external_track_id AS "externalTrackId" ${artistAuditionMembership} AND p.id=$2`,
+    [userId, projectId],
+  );
+  return rows.length === 1 ? { ...rows[0], actorUserId: userId } : null;
+}
+
+export async function auditionNoticeProject(input: {
+  ownerUserId: string; externalTrackId: string; audioReviewProjectId: string; recipientUserId: string;
+}): Promise<string | null> {
+  const db = getPool();
+  if (!db) throw new Error("Project synchronization unavailable");
+  await ensureSchema();
+  const { rows } = await db.query<{id: string}>(
+    `SELECT p.id ${artistAuditionMembership}
+     AND l.owner_user_id=$2 AND l.external_track_id=$3 AND l.audio_review_project_id=$4 LIMIT 2`,
+    [input.recipientUserId, input.ownerUserId, input.externalTrackId, input.audioReviewProjectId],
+  );
+  return rows.length === 1 ? rows[0].id : null;
+}
+
+export async function listArtistAuditionProjects(userId: string): Promise<{id: string; name: string}[]> {
+  const db = getPool();
+  if (!db) throw new Error("Project access unavailable");
+  await ensureSchema();
+  const { rows } = await db.query<{id: string; name: string}>(
+    `SELECT p.id, p.name ${artistAuditionMembership} ORDER BY p.name,p.id`, [userId],
+  );
+  return rows;
+}

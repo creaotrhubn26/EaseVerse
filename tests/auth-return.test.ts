@@ -52,3 +52,13 @@ test('studio entry resumes Sing or Lyrics and drops unrelated launch parameters'
   assert.equal(safeCreatorHubAuthNextPath('/'), '/');
   assert.equal(safeCreatorHubAuthNextPath('/lyrics?launch=1'), '/lyrics');
 });
+
+test('the artist inbox and its explicit capture action survive sign-in', () => {
+  const base = '/audition/11111111-1111-4111-8111-111111111111?projectId=prj_42';
+  assert.equal(safeCreatorHubAuthNextPath('/audition?capture=1'), '/audition');
+  assert.equal(safeCreatorHubAuthNextPath(base + '&capture=1&ignored=abc'), base + '&capture=1');
+  assert.equal(safeCreatorHubAuthNextPath(base + '&capture=0'), base);
+  assert.equal(safeCreatorHubAuthNextPath(base + '&capture=1&capture=1'), base);
+  assert.equal(safeCreatorHubAuthNextPath(base + '&projectId=someone-else'), null);
+  assert.equal(safeCreatorHubAuthNextPath('/audition/not-an-id?projectId=p&capture=1'), null);
+});

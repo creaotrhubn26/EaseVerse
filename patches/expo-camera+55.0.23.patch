@@ -1,0 +1,524 @@
+diff --git a/node_modules/expo-camera/src/Camera.types.ts b/node_modules/expo-camera/src/Camera.types.ts
+index a02d21b..39235b3 100644
+--- a/node_modules/expo-camera/src/Camera.types.ts
++++ b/node_modules/expo-camera/src/Camera.types.ts
+@@ -505,9 +505,12 @@
+   readonly takePictureRef?: (options: CameraPictureOptions) => Promise<PictureRef>;
+   readonly getAvailablePictureSizes: () => Promise<string[]>;
+   readonly getAvailableLenses: () => Promise<string[]>;
+-  readonly record: (options?: CameraRecordingOptions) => Promise<{ uri: string }>;
++  readonly record: (options?: CameraRecordingOptions) => Promise<{ uri: string; durationSec?: number }>;
+   readonly toggleRecording: () => Promise<void>;
+   readonly stopRecording: () => Promise<void>;
++  readonly getAuditionInputLevel?: (allowPreview: boolean) => Promise<{ db: number; peakDb?: number } | null>;
++  readonly stopAuditionInputMeter?: () => Promise<void>;
++  readonly getAuditionRecordedDuration?: () => Promise<number | null>;
+   readonly launchModernScanner: () => Promise<void>;
+   readonly resumePreview: () => Promise<void>;
+   readonly pausePreview: () => Promise<void>;
+diff --git a/node_modules/expo-camera/build/Camera.types.d.ts b/node_modules/expo-camera/build/Camera.types.d.ts
+index 5e58bd8..1b338b9 100644
+--- a/node_modules/expo-camera/build/Camera.types.d.ts
++++ b/node_modules/expo-camera/build/Camera.types.d.ts
+@@ -464,9 +464,13 @@
+     readonly getAvailableLenses: () => Promise<string[]>;
+     readonly record: (options?: CameraRecordingOptions) => Promise<{
+         uri: string;
++        durationSec?: number;
+     }>;
+     readonly toggleRecording: () => Promise<void>;
+     readonly stopRecording: () => Promise<void>;
++    readonly getAuditionInputLevel?: (allowPreview: boolean) => Promise<{ db: number; peakDb?: number } | null>;
++    readonly stopAuditionInputMeter?: () => Promise<void>;
++    readonly getAuditionRecordedDuration?: () => Promise<number | null>;
+     readonly launchModernScanner: () => Promise<void>;
+     readonly resumePreview: () => Promise<void>;
+     readonly pausePreview: () => Promise<void>;
+diff --git a/node_modules/expo-camera/src/CameraView.tsx b/node_modules/expo-camera/src/CameraView.tsx
+index cf61c1c..68494f8 100644
+--- a/node_modules/expo-camera/src/CameraView.tsx
++++ b/node_modules/expo-camera/src/CameraView.tsx
+@@ -291,6 +291,18 @@
+     return this._cameraRef.current?.toggleRecording();
+   }
+ 
++  async getAuditionInputLevelAsync(allowPreview: boolean): Promise<{ db: number; peakDb?: number } | null> {
++    return (await this._cameraRef.current?.getAuditionInputLevel?.(allowPreview)) ?? null;
++  }
++
++  async stopAuditionInputMeterAsync(): Promise<void> {
++    await this._cameraRef.current?.stopAuditionInputMeter?.();
++  }
++
++  async getAuditionRecordedDurationAsync(): Promise<number | null> {
++    return (await this._cameraRef.current?.getAuditionRecordedDuration?.()) ?? null;
++  }
++
+   /**
+    * Stops recording if any is in progress.
+    * @platform android
+diff --git a/node_modules/expo-camera/build/CameraView.js b/node_modules/expo-camera/build/CameraView.js
+index 0da8747..039a154 100644
+--- a/node_modules/expo-camera/build/CameraView.js
++++ b/node_modules/expo-camera/build/CameraView.js
+@@ -195,6 +195,18 @@
+     async toggleRecordingAsync() {
+         return this._cameraRef.current?.toggleRecording();
+     }
++
++    async getAuditionInputLevelAsync(allowPreview) {
++      return (await this._cameraRef.current?.getAuditionInputLevel?.(allowPreview)) ?? null;
++    }
++
++    async stopAuditionInputMeterAsync() {
++      await this._cameraRef.current?.stopAuditionInputMeter?.();
++    }
++
++    async getAuditionRecordedDurationAsync() {
++      return (await this._cameraRef.current?.getAuditionRecordedDuration?.()) ?? null;
++    }
+     /**
+      * Stops recording if any is in progress.
+      * @platform android
+diff --git a/node_modules/expo-camera/build/CameraView.d.ts b/node_modules/expo-camera/build/CameraView.d.ts
+index 8b68d2e..6dc9b40 100644
+--- a/node_modules/expo-camera/build/CameraView.d.ts
++++ b/node_modules/expo-camera/build/CameraView.d.ts
+@@ -132,6 +132,7 @@
+      */
+     recordAsync(options?: CameraRecordingOptions): Promise<{
+         uri: string;
++        durationSec?: number;
+     } | undefined>;
+     /**
+      * Pauses or resumes the video recording. Only has an effect if there is an active recording. On `iOS`, this method only supported on `iOS` 18.
+@@ -148,6 +149,9 @@
+      * ```
+      */
+     toggleRecordingAsync(): Promise<void | undefined>;
++    getAuditionInputLevelAsync(allowPreview: boolean): Promise<{ db: number; peakDb?: number } | null>;
++    stopAuditionInputMeterAsync(): Promise<void>;
++    getAuditionRecordedDurationAsync(): Promise<number | null>;
+     /**
+      * Stops recording if any is in progress.
+      * @platform android
+diff --git a/node_modules/expo-camera/ios/Current/AuditionInputMeter.swift b/node_modules/expo-camera/ios/Current/AuditionInputMeter.swift
+new file mode 100644
+index 0000000..dac15f0
+--- /dev/null
++++ b/node_modules/expo-camera/ios/Current/AuditionInputMeter.swift
+@@ -0,0 +1,89 @@
++import AVFoundation
++
++/// This output taps the already authorized camera capture session. Only
++/// level scalars survive a callback; audio is never copied, stored or emitted.
++final class AuditionInputMeter: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
++  private let output = AVCaptureAudioDataOutput()
++  private var value: [String: Double]?
++  private var measuredAt = -Double.infinity
++  private var nextAttachAttempt = -Double.infinity
++
++  // All calls and callbacks use the same camera session queue.
++  func read(session: AVCaptureSession, movie: AVCaptureMovieFileOutput, queue: DispatchQueue, allowPreview: Bool) -> [String: Double]? {
++    guard session.isRunning, session.inputs.contains(where: { input in
++      input.ports.contains(where: { $0.mediaType == .audio && $0.isEnabled })
++    }) else { return nil }
++    let now = ProcessInfo.processInfo.systemUptime
++    if !session.outputs.contains(output), !movie.isRecording, allowPreview, now >= nextAttachAttempt {
++      nextAttachAttempt = now + 2
++      session.beginConfiguration()
++      if session.canAddOutput(output) {
++        session.addOutput(output)
++        output.setSampleBufferDelegate(self, queue: queue)
++      }
++      session.commitConfiguration()
++    }
++    if session.outputs.contains(output) {
++      return ProcessInfo.processInfo.systemUptime - measuredAt < 0.45 ? value : nil
++    }
++    // A restricted input can reject a second output. While the movie is
++    // capturing, its metered power still follows the actual recording.
++    guard movie.isRecording, let audio = movie.connection(with: .audio), audio.isActive, audio.isEnabled,
++      let db = audio.audioChannels.map({ $0.averagePowerLevel }).filter({ $0.isFinite }).max() else { return nil }
++    return ["db": Double(max(-100, min(0, db)))]
++  }
++
++  func stop(session: AVCaptureSession, recording: Bool) {
++    value = nil
++    measuredAt = -.infinity
++    guard !recording, session.outputs.contains(output) else { return }
++    output.setSampleBufferDelegate(nil, queue: nil)
++    session.beginConfiguration()
++    session.removeOutput(output)
++    session.commitConfiguration()
++    nextAttachAttempt = -.infinity
++  }
++
++  func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from connection: AVCaptureConnection) {
++    guard connection.isActive, connection.isEnabled, CMSampleBufferDataIsReady(buffer) else { return }
++    // An uncommon sample format still has a real Apple-metered average.
++    value = Self.measurePCM(buffer) ?? connection.audioChannels.map({ $0.averagePowerLevel })
++      .filter({ $0.isFinite }).max().map { ["db": Double($0)] }
++    measuredAt = ProcessInfo.processInfo.systemUptime
++  }
++
++  static func measurePCM(_ buffer: CMSampleBuffer) -> [String: Double]? {
++    guard
++      let desc = CMSampleBufferGetFormatDescription(buffer),
++      let fmt = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee,
++      fmt.mFormatID == kAudioFormatLinearPCM, fmt.mFormatFlags & kAudioFormatFlagIsBigEndian == 0,
++      let data = CMSampleBufferGetDataBuffer(buffer) else { return nil }
++    var bytes = 0
++    var raw: UnsafeMutablePointer<Int8>?
++    guard CMBlockBufferGetDataPointer(data, atOffset: 0, lengthAtOffsetOut: &bytes, totalLengthOut: nil, dataPointerOut: &raw) == kCMBlockBufferNoErr,
++      let raw, bytes > 0 else { return nil }
++
++    let ptr = UnsafeRawPointer(raw)
++    if fmt.mFormatFlags & kAudioFormatFlagIsFloat != 0 && fmt.mBitsPerChannel == 32 {
++      return Self.levels(ptr, bytes: bytes, as: Float.self) { Double($0) }
++    } else if fmt.mFormatFlags & kAudioFormatFlagIsSignedInteger != 0 && fmt.mBitsPerChannel == 16 {
++      return Self.levels(ptr, bytes: bytes, as: Int16.self) { Double($0) / 32768 }
++    } else if fmt.mFormatFlags & kAudioFormatFlagIsSignedInteger != 0 && fmt.mBitsPerChannel == 32 {
++      return Self.levels(ptr, bytes: bytes, as: Int32.self) { Double($0) / 2147483648 }
++    }
++    return nil
++  }
++
++  private static func levels<T>(_ ptr: UnsafeRawPointer, bytes: Int, as: T.Type, normalize: (T) -> Double) -> [String: Double]? {
++    let count = bytes / MemoryLayout<T>.stride
++    guard count > 0 else { return nil }
++    let samples = ptr.assumingMemoryBound(to: T.self)
++    var peak = 0.0, energy = 0.0
++    for i in 0..<count {
++      let sample = normalize(samples[i])
++      energy += sample * sample
++      peak = max(peak, abs(sample))
++    }
++    return ["db": 10 * log10(max(1e-10, energy / Double(count))), "peakDb": 20 * log10(max(1e-5, peak))]
++  }
++}
+diff --git a/node_modules/expo-camera/ios/Current/CameraView.swift b/node_modules/expo-camera/ios/Current/CameraView.swift
+index 17470a9..d39bc3c 100644
+--- a/node_modules/expo-camera/ios/Current/CameraView.swift
++++ b/node_modules/expo-camera/ios/Current/CameraView.swift
+@@ -311,8 +311,37 @@
+     NotificationCenter.default.removeObserver(self, name: UIDevice.orientationDidChangeNotification, object: nil)
+   }
+ 
++  private let auditionMeter = AuditionInputMeter()
++
++  func getAuditionInputLevel(allowPreview: Bool, promise: Promise) {
++    sessionQueue.async { [weak self] in
++      guard let self, let manager = self.sessionManager, let movie = manager.currentVideoFileOutput else {
++        promise.resolve(nil as Double?); return
++      }
++      promise.resolve(self.auditionMeter.read(session: manager.session, movie: movie, queue: self.sessionQueue, allowPreview: allowPreview))
++    }
++  }
++
++  func stopAuditionInputMeter() {
++    sessionQueue.async { [weak self] in
++      guard let self, let manager = self.sessionManager else { return }
++      self.auditionMeter.stop(session: manager.session, recording: manager.currentVideoFileOutput?.isRecording == true)
++    }
++  }
++
++  func getAuditionRecordedDuration(_ promise: Promise) {
++    sessionQueue.async { [weak self] in
++      guard let movie = self?.sessionManager?.currentVideoFileOutput, movie.isRecording,
++        movie.recordedDuration.seconds.isFinite else { promise.resolve(nil as Double?); return }
++      promise.resolve(max(0, movie.recordedDuration.seconds))
++    }
++  }
++
+   func stopRecording() {
+-    videoRecording.stopRecording(videoFileOutput: sessionManager.currentVideoFileOutput)
++    sessionQueue.async { [weak self] in
++      guard let self else { return }
++      self.videoRecording.stopRecording(videoFileOutput: self.sessionManager?.currentVideoFileOutput)
++    }
+   }
+ 
+   func resumePreview() {
+diff --git a/node_modules/expo-camera/ios/CameraViewModule.swift b/node_modules/expo-camera/ios/CameraViewModule.swift
+index 9393b89..162d9a2 100644
+--- a/node_modules/expo-camera/ios/CameraViewModule.swift
++++ b/node_modules/expo-camera/ios/CameraViewModule.swift
+@@ -305,6 +305,18 @@
+         } else {
+           throw CameraToggleRecordingException()
+         }
++      }
++
++      AsyncFunction("getAuditionInputLevel") { (view: CameraView, allowPreview: Bool, promise: Promise) in
++        view.getAuditionInputLevel(allowPreview: allowPreview, promise: promise)
++      }
++
++      AsyncFunction("stopAuditionInputMeter") { (view: CameraView) in
++        view.stopAuditionInputMeter()
++      }
++
++      AsyncFunction("getAuditionRecordedDuration") { (view: CameraView, promise: Promise) in
++        view.getAuditionRecordedDuration(promise)
+       }
+ 
+       AsyncFunction("stopRecording") { view in
+diff --git a/node_modules/expo-camera/ios/Current/CameraVideoRecording.swift b/node_modules/expo-camera/ios/Current/CameraVideoRecording.swift
+index aca7b29..59547cd 100644
+--- a/node_modules/expo-camera/ios/Current/CameraVideoRecording.swift
++++ b/node_modules/expo-camera/ios/Current/CameraVideoRecording.swift
+@@ -3,6 +3,7 @@
+ import ExpoModulesCore
+ 
+ protocol CameraVideoRecordingDelegate: AnyObject {
++  var sessionQueue: DispatchQueue { get }
+   var responsiveWhenOrientationLocked: Bool { get }
+   var physicalOrientation: UIDeviceOrientation { get }
+   var mirror: Bool { get }
+@@ -43,7 +44,7 @@
+       return
+     }
+ 
+-    guard let appContext = delegate?.appContext else {
++    guard let delegate, let appContext = delegate.appContext else {
+       promise.reject(CameraRecordingFailedException())
+       return
+     }
+@@ -52,7 +53,11 @@
+     let fileUrl = URL(fileURLWithPath: path)
+     videoRecordedPromise = promise
+ 
+-    videoFileOutput.startRecording(to: fileUrl, recordingDelegate: self)
++    // A tap can arrive while preview metering is being attached. Serialize
++    // starting the file with the session's configuration transactions.
++    delegate.sessionQueue.async {
++      videoFileOutput.startRecording(to: fileUrl, recordingDelegate: self)
++    }
+   }
+ 
+   @available(iOS 18.0, *)
+@@ -120,7 +125,13 @@
+     }
+ 
+     if success && videoRecordedPromise != nil {
+-      videoRecordedPromise?.resolve(["uri": outputFileURL.absoluteString])
++      var result: [String: Any] = ["uri": outputFileURL.absoluteString]
++      var seconds = output.recordedDuration.seconds
++      if !seconds.isFinite || seconds <= 0 {
++        seconds = AVURLAsset(url: outputFileURL).duration.seconds
++      }
++      if seconds.isFinite && seconds > 0 { result["durationSec"] = seconds }
++      videoRecordedPromise?.resolve(result)
+     } else if videoRecordedPromise != nil {
+       videoRecordedPromise?.reject(CameraRecordingFailedException())
+     }
+diff --git a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/AuditionPreviewMeter.kt b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/AuditionPreviewMeter.kt
+new file mode 100644
+index 0000000..2287b67
+--- /dev/null
++++ b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/AuditionPreviewMeter.kt
+@@ -0,0 +1,81 @@
++package expo.modules.camera
++
++import android.Manifest
++import android.content.Context
++import android.content.pm.PackageManager
++import android.media.AudioFormat
++import android.media.AudioManager
++import android.media.AudioRecord
++import android.media.MediaRecorder
++import android.os.Build
++import android.os.Handler
++import android.os.Looper
++import android.os.SystemClock
++import androidx.core.content.ContextCompat
++import kotlin.math.abs
++import kotlin.math.log10
++
++/** CameraX exposes AudioStats only once recording starts. This foreground-only
++ * preview probe returns scalars and is synchronously released before CameraX
++ * acquires the microphone. All its methods run on the camera's main queue. */
++internal class AuditionPreviewMeter(private val context: Context) {
++  private val handler = Handler(Looper.getMainLooper())
++  private val idleRelease = Runnable { stop() }
++  private val pcm = ShortArray(8192)
++  private var input: AudioRecord? = null
++  private var retryAfter = 0L
++
++  fun stop() {
++    handler.removeCallbacks(idleRelease)
++    input?.let { record ->
++      runCatching { if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop() }
++      record.release()
++    }
++    input = null
++    pcm.fill(0)
++  }
++
++  fun read(): Map<String, Double>? {
++    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
++      stop()
++      return null
++    }
++    val now = SystemClock.elapsedRealtime()
++    if (now < retryAfter) return null
++    try {
++      val audio = input ?: run {
++        val rate = 44100
++        val minBytes = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
++        if (minBytes <= 0) return null
++        val opened = AudioRecord.Builder()
++          .setAudioSource(MediaRecorder.AudioSource.CAMCORDER)
++          .setAudioFormat(AudioFormat.Builder().setSampleRate(rate)
++            .setChannelMask(AudioFormat.CHANNEL_IN_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
++          .setBufferSizeInBytes(maxOf(minBytes, pcm.size * 2)).build()
++        input = opened
++        opened.startRecording()
++        opened
++      }
++      handler.removeCallbacks(idleRelease)
++      handler.postDelayed(idleRelease, 1250)
++      val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
++      if (manager.isMicrophoneMute || (Build.VERSION.SDK_INT >= 29 && audio.activeRecordingConfiguration?.isClientSilenced == true)) return null
++      val count = audio.read(pcm, 0, pcm.size, AudioRecord.READ_NON_BLOCKING)
++      if (count < 0) throw IllegalStateException("Audio input lost")
++      if (count == 0) return null
++      var energy = 0.0
++      var peak = 0.0
++      for (index in 0 until count) {
++        val value = pcm[index] / 32768.0
++        pcm[index] = 0
++        energy += value * value
++        peak = maxOf(peak, abs(value))
++      }
++      return mapOf("db" to 10 * log10(maxOf(1e-10, energy / count)), "peakDb" to 20 * log10(maxOf(1e-5, peak)))
++    } catch (_: RuntimeException) {
++      stop()
++      retryAfter = now + 2000
++      return null
++    }
++  }
++}
+diff --git a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
+index 1ff8116..41f01f0 100644
+--- a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
++++ b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
+@@ -130,6 +130,27 @@
+   private var barcodeFormats: List<BarcodeType> = emptyList()
+   private var glSurfaceTexture: SurfaceTexture? = null
+   private var isRecording = false
++  private val auditionPreview by lazy { AuditionPreviewMeter(context) }
++  private var auditionAudioDb: Double? = null
++  private var auditionSampleAt = 0L
++  private var auditionDurationSec: Double? = null
++
++  fun stopAuditionInputMeter() = auditionPreview.stop()
++
++  fun getAuditionRecordedDuration(): Double? = if (isRecording) auditionDurationSec else null
++
++  fun getAuditionInputLevel(allowPreview: Boolean): Map<String, Double>? {
++    if (activeRecording != null) {
++      if (!isRecording || android.os.SystemClock.elapsedRealtime() - auditionSampleAt >= 500L) return null
++      return auditionAudioDb?.let { mapOf("db" to it, "peakDb" to it) }
++    }
++    if (!allowPreview || mute || previewPaused || !isAttachedToWindow || windowVisibility != VISIBLE ||
++      !currentActivity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
++      stopAuditionInputMeter()
++      return null
++    }
++    return auditionPreview.read()
++  }
+ 
+   private var previewView = PreviewView(context).apply {
+     elevation = 0f
+@@ -362,6 +383,8 @@
+         promise.reject(Exceptions.MissingPermissions(Manifest.permission.RECORD_AUDIO))
+         return
+       }
++      stopAuditionInputMeter()
++      auditionDurationSec = null
+       activeRecording = it.prepareRecording(context, fileOutputOptions)
+         .apply {
+           if (!mute) {
+@@ -370,16 +393,33 @@
+         }
+         .start(ContextCompat.getMainExecutor(context)) { event ->
+           when (event) {
++            is VideoRecordEvent.Status -> {
++              auditionDurationSec = event.recordingStats.recordedDurationNanos / 1e9
++              val stats = event.recordingStats.audioStats
++              auditionSampleAt = android.os.SystemClock.elapsedRealtime()
++              val amplitude = stats.audioAmplitude
++              auditionAudioDb = if (stats.audioState == androidx.camera.video.AudioStats.AUDIO_STATE_ACTIVE &&
++                amplitude.isFinite() && amplitude >= 0) {
++                20.0 * kotlin.math.log10(amplitude.coerceIn(0.00001, 1.0))
++              } else null
++            }
+             is VideoRecordEvent.Pause -> {
++              auditionAudioDb = null
+               isRecording = false
+             }
+             is VideoRecordEvent.Resume -> {
+               isRecording = true
+             }
+             is VideoRecordEvent.Start -> {
++              auditionDurationSec = event.recordingStats.recordedDurationNanos / 1e9
++              auditionAudioDb = null
+               isRecording = true
+             }
+             is VideoRecordEvent.Finalize -> {
++              isRecording = false
++              activeRecording = null
++              auditionDurationSec = null
++              auditionAudioDb = null
+               when (event.error) {
+                 VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED,
+                 VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED,
+@@ -388,6 +428,8 @@
+                   promise.resolve(
+                     Bundle().apply {
+                       putString("uri", event.outputResults.outputUri.toString())
++                      val seconds = event.recordingStats.recordedDurationNanos / 1e9
++                      if (seconds > 0) putDouble("durationSec", seconds)
+                     }
+                   )
+                 }
+@@ -670,6 +712,7 @@
+   }
+ 
+   fun pausePreview() {
++    stopAuditionInputMeter()
+     previewPaused = true
+     cameraProvider?.unbindAll()
+   }
+@@ -849,6 +892,7 @@
+   }
+ 
+   fun cleanupCamera() {
++    stopAuditionInputMeter()
+     orientationEventListener.disable()
+     cancelCoroutineScope()
+     cameraProvider?.unbindAll()
+diff --git a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt
+index 7e50b98..9e937ec 100644
+--- a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt
++++ b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt
+@@ -462,6 +462,18 @@
+         view.toggleRecording()
+       }
+ 
++      AsyncFunction("getAuditionInputLevel") { view: ExpoCameraView, allowPreview: Boolean ->
++        view.getAuditionInputLevel(allowPreview)
++      }.runOnQueue(Queues.MAIN)
++
++      AsyncFunction("stopAuditionInputMeter") { view: ExpoCameraView ->
++        view.stopAuditionInputMeter()
++      }.runOnQueue(Queues.MAIN)
++
++      AsyncFunction("getAuditionRecordedDuration") { view: ExpoCameraView ->
++        view.getAuditionRecordedDuration()
++      }.runOnQueue(Queues.MAIN)
++
+       AsyncFunction("stopRecording") { view: ExpoCameraView ->
+         view.stopRecording()
+       }.runOnQueue(Queues.MAIN)

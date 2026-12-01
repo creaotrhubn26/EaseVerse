@@ -19,7 +19,7 @@ export interface RecordingState {
   error: string | null;
 }
 
-export function useRecording() {
+export function useRecording({ audioRequired = false }: { audioRequired?: boolean } = {}) {
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
@@ -50,6 +50,12 @@ export function useRecording() {
     },
     handleStatusUpdate
   );
+
+  // Expo 55's web AudioRecorder keeps its authorized capture stream on the recorder.
+  // Native recorders own their own microphone lifecycle.
+  const inputStream = Platform.OS === 'web'
+    ? (recorder as unknown as { stream?: MediaStream | null }).stream ?? null
+    : null;
 
   const stopMetering = useCallback(() => {
     if (meteringIntervalRef.current) {
@@ -165,6 +171,10 @@ export function useRecording() {
     } catch (err) {
       console.error('Failed to start recording:', err);
       if (Platform.OS === 'web') {
+        const acquired = (recorder as unknown as {stream?: MediaStream | null}).stream;
+        acquired?.getTracks().forEach(track => track.stop());
+      }
+      if (Platform.OS === 'web' && !audioRequired) {
         // Web fallback: allow transcript-only practice (SpeechRecognition) + timer even when
         // the audio recorder is unavailable.
         engineRef.current = 'fallback';
@@ -183,7 +193,7 @@ export function useRecording() {
       setError('Unable to start recording. Check microphone permission and try again.');
       return false;
     } finally {startInFlightRef.current=false;}
-  }, [hasPermission, requestPermission, startMetering, recorder]);
+  }, [audioRequired, hasPermission, requestPermission, startMetering, recorder]);
 
   const pause = useCallback(async () => {
     if (!recordingActiveRef.current || stopInFlightRef.current || startEpochMsRef.current === null) return;
@@ -278,6 +288,7 @@ export function useRecording() {
     isRecording,
     isPaused,
     hasPermission,
+    inputStream,
     audioLevel,
     duration,
     durationRef,

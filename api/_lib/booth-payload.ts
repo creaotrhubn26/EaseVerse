@@ -23,7 +23,7 @@ export async function buildLinkedBoothPayload(
   } = {},
 ) {
   const { rows: links } = await p.query(
-    `SELECT link.*, project.name AS project_name FROM creatorhub_project_links link
+    `SELECT link.*, project.name AS project_name, member.role AS viewer_role FROM creatorhub_project_links link
        JOIN projects project ON project.id=link.easeverse_project_id
        JOIN project_members member ON member.project_id=link.easeverse_project_id AND member.user_id=$1
       WHERE link.external_track_id=$2 AND ($3::text IS NULL OR link.easeverse_project_id=$3)
@@ -217,6 +217,7 @@ export async function buildLinkedBoothPayload(
     } : null,
     collaborationUnavailable: collaboration.unavailable === true,
     recordingRequests: collaboration.requests || [],
+    canReceiveAuditions: !legacy && ["vocalist", "band_member"].includes(link.viewer_role),
     projectId: link.easeverse_project_id,
     project: link.easeverse_project_id
       ? { id: link.easeverse_project_id, name: link.project_name || null }

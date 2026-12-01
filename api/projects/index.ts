@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { fetchUserEmail, isAuthConfigured, requireAuth } from "../_lib/auth.js";
 import { createProject, listProjectsForUser } from "../_lib/projects-db.js";
+import { listArtistAuditionProjects } from "../_lib/creatorhub-project-links.js";
 import { requireProducer } from "../_lib/studio-producer.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -11,6 +12,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!userId) return;
 
   if (req.method === "GET") {
+    if (req.query?.for === 'auditions') {
+      res.setHeader('Cache-Control', 'private, no-store');
+      try {
+        return res.status(200).json({ projects: await listArtistAuditionProjects(userId) });
+      } catch {
+        return res.status(503).json({ error: 'audition_projects_unavailable' });
+      }
+    }
     const projects = await listProjectsForUser(userId);
     return res.status(200).json({ projects });
   }

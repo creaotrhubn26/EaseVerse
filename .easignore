@@ -32,3 +32,14 @@ ios-build/
 !modules/easeverse-metronome/android/**
 modules/easeverse-metronome/android/.gradle/
 modules/easeverse-metronome/android/build/
+
+# The audition exporter is native source; keep generated module products out of builds.
+!modules/easeverse-audition-trim/ios/
+modules/easeverse-audition-trim/ios/*
+!modules/easeverse-audition-trim/ios/*.podspec
+!modules/easeverse-audition-trim/ios/*.swift
+!modules/easeverse-audition-trim/android/
+modules/easeverse-audition-trim/android/*
+!modules/easeverse-audition-trim/android/build.gradle
+!modules/easeverse-audition-trim/android/src/
+!modules/easeverse-audition-trim/android/src/**

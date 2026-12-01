@@ -1,4 +1,5 @@
 import {usePreventRemove} from '@react-navigation/native';
+import { ProjectAuditions } from '@/components/ProjectAuditions';
 import { StudioBookingsCard } from '@/components/StudioBookingsCard';
 import { RecordingRequests, type RecordingRequest } from '@/components/RecordingRequests';
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -86,6 +87,7 @@ type BoothPayload = {
   referenceTrack: { url: string; name: string | null; durationSec: number | null; versionId?: string; expiresAt?: number; producerComments?: ReferenceComment[] } | null;
   tempo?: StudioTempo;
   collaborationUnavailable?:boolean;
+  canReceiveAuditions?:boolean;
   recordingRequests?: RecordingRequest[];
   takes: BoothTake[];
 };
@@ -284,6 +286,7 @@ export default function BoothScreen() {
           <Pressable accessibilityRole="button" accessibilityLabel="Choose another studio take" style={styles.headerButton} onPress={() => { setSelectedTakeId(null); setPanel('takes'); }}><Text style={styles.panelTabLabelActive}>Choose another take</Text></Pressable>
         </View> : null}
         {error && data ? <Pressable accessibilityRole="button" accessibilityLabel="Retry song updates" onPress={() => void load()} style={styles.hintRow}><Text accessibilityLiveRegion="polite" aria-live="polite" style={styles.hintText}>Could not refresh. Retrying automatically. Tap to retry now.</Text></Pressable> : null}
+        {currentRoom?.canReceiveAuditions && currentRoom.projectId ? <ProjectAuditions key={currentRoom.projectId} projectId={currentRoom.projectId} /> : null}
         {data?.projectId ? <StudioBookingsCard key={data.projectId} projectId={data.projectId} compact disabled={requestPending} /> : null}
         {introVisible ? <View style={styles.hintRow}><Text style={styles.hintText}>Tap a timecode to hear feedback in context.</Text><Pressable onPress={dismissIntro} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="Dismiss booth tip"><Ionicons name="close" size={18} color={Colors.textSecondary} /></Pressable></View> : null}
         {data?.projectId&&<Pressable accessibilityRole="button" accessibilityLabel="Åpne oppvarming fra produsenten" onPress={()=>router.push({pathname:'/warmup-session',params:{projectId:data.projectId}})} style={styles.hintRow}><Ionicons name="headset-outline" size={20} color={Colors.gradientMid}/><Text style={styles.hintText}>Oppvarming fra produsenten</Text><Ionicons name="chevron-forward" size={18} color={Colors.textSecondary}/></Pressable>}

@@ -48,6 +48,7 @@ export async function trimAudioToWavBlob(
   sourceUrl: string,
   startSec: number,
   endSec: number,
+  options?: { requireInBounds?: boolean },
 ): Promise<Blob> {
   if (Platform.OS !== "web" || typeof window === "undefined") {
     throw new Error("Audio trim is web-only in this build");
@@ -74,6 +75,9 @@ export async function trimAudioToWavBlob(
     }
   }
 
+  if (options?.requireInBounds && (startSec >= decoded.duration || endSec > decoded.duration + 0.04)) {
+    throw new Error("Velg et utsnitt innenfor lydopptakets varighet.");
+  }
   const safeStart = Math.max(0, Math.min(decoded.duration, startSec));
   const safeEnd = Math.max(safeStart + 0.05, Math.min(decoded.duration, endSec));
   const length = Math.floor((safeEnd - safeStart) * decoded.sampleRate);

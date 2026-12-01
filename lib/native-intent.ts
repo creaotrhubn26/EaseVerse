@@ -1,3 +1,5 @@
+import { safeCreatorHubAuthNextPath } from "./auth-return";
+
 /** Preserve supported project/song links when iOS opens a stopped app. */
 export function resolveNativeIntent(path: string, initial: boolean): string {
   if (!path) return "/";
@@ -24,6 +26,7 @@ export function resolveNativeIntent(path: string, initial: boolean): string {
       } else return "/";
     }
     const route = destination.pathname;
+    if (route === "/audition" || route.startsWith("/audition/")) return safeCreatorHubAuthNextPath(route + destination.search) ?? "/";
     if (route === "/about") return "/about";
     if (route === "/warmup-session") {
       const projectIds = destination.searchParams.getAll("projectId");

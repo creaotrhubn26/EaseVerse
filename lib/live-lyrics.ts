@@ -1,7 +1,7 @@
 import type { GenreId, LiveMode, LyricsFollowSpeed, LyricLine } from './types';
 import { getWordTipForGenre } from '@/constants/genres';
 
-const WORD_RE = /[a-z0-9']+/gi;
+const WORD_RE = /[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu;
 
 type WordPosition = {
   lineIndex: number;
@@ -29,7 +29,7 @@ export type LiveLyricProgress = {
 };
 
 function tokenizeWords(text: string): string[] {
-  return (text.toLowerCase().match(WORD_RE) || []).filter(Boolean);
+  return text.normalize('NFC').toLowerCase().replace(/’/g, "'").match(WORD_RE) || [];
 }
 
 function parseLyrics(lyrics: string): ParsedLyrics {
@@ -40,19 +40,20 @@ function parseLyrics(lyrics: string): ParsedLyrics {
 
   const lines = lyrics.split('\n').filter((line) => line.trim().length > 0);
   const wordsByLine = lines.map((line) =>
-    line.split(' ').filter((word) => word.trim().length > 0)
+    line.trim().split(/\s+/)
   );
   const positions: WordPosition[] = [];
 
+  const expectedTokens: string[] = [];
   wordsByLine.forEach((words, lineIndex) => {
+    if (/^\[.+\]$/.test(lines[lineIndex].trim())) return;
     words.forEach((word, wordIndex) => {
-      positions.push({ lineIndex, wordIndex, text: word });
+      for (const token of tokenizeWords(word)) {
+        positions.push({ lineIndex, wordIndex, text: word });
+        expectedTokens.push(token);
+      }
     });
   });
-
-  const expectedTokens = positions
-    .map((position) => tokenizeWords(position.text)[0])
-    .filter(Boolean);
 
   const parsed: ParsedLyrics = {
     lyrics,
@@ -239,17 +240,19 @@ export function buildLiveLyricLines(params: {
 
   return lines.map((line, lineIndex) => {
     const words = parsed.wordsByLine[lineIndex] ??
-      line.split(' ').filter((word) => word.trim().length > 0);
+      line.trim().split(/\s+/);
     return {
       id: `line-${lineIndex}`,
       words: words.map((word, wordIndex) => {
         let state: LyricLine['words'][number]['state'] = 'upcoming';
-        if (confirmedIndices.has(flatIndex)) {
-          state = 'confirmed';
-        } else if (flatIndex === activeFlatIndex) {
-          state = 'active';
-        } else if (activeFlatIndex >= 0 && flatIndex < activeFlatIndex) {
-          state = 'unclear';
+        const first = flatIndex;
+        while (parsed.positions[flatIndex]?.lineIndex === lineIndex &&
+               parsed.positions[flatIndex]?.wordIndex === wordIndex) flatIndex++;
+        if (flatIndex > first) {
+          if (activeFlatIndex >= first && activeFlatIndex < flatIndex &&
+              !confirmedIndices.has(activeFlatIndex)) state = 'active';
+          else if (Array.from({length: flatIndex - first}, (_, i) => first + i).every(i => confirmedIndices.has(i))) state = 'confirmed';
+          else if (activeFlatIndex >= flatIndex) state = 'unclear';
         }
 
         let hint: string | undefined;
@@ -264,7 +267,6 @@ export function buildLiveLyricLines(params: {
           hint,
         } satisfies LyricLine['words'][number];
 
-        flatIndex += 1;
         return entry;
       }),
     };

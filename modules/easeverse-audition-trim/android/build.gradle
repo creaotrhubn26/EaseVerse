@@ -1,0 +1,17 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'com.easeverse'
+version = '1.0.0'
+android {
+  namespace 'com.easeverse.auditiontrim'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+dependencies {
+  // Keep aligned with Expo SDK 55's expo-video and expo-audio.
+  implementation 'androidx.media3:media3-transformer:1.8.0'
+}

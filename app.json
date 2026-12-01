@@ -19,7 +19,8 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSHumanReadableCopyright": "© 2026 Creatorhub AS",
-        "NSPhotoLibraryUsageDescription": "Allow EaseVerse to load photos you choose from your photo library."
+        "NSMicrophoneUsageDescription": "EaseVerse bruker mikrofonen når du sjekker lydnivået, spiller inn eller dikterer sangtekst.",
+        "NSPhotoLibraryUsageDescription": "Velg et profilbilde eller en auditionvideo du vil bruke i EaseVerse."
       },
       "associatedDomains": [
         "applinks:easeverse.netlify.app"
@@ -35,12 +36,12 @@
       },
       "permissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.MODIFY_AUDIO_SETTINGS"
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.CAMERA"
       ],
       "blockedPermissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.CAMERA",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.USE_BIOMETRIC",
@@ -60,6 +61,16 @@
               "scheme": "https",
               "host": "easeverse.netlify.app",
               "pathPrefix": "/sound-room/invite/"
+            },
+            {
+              "scheme": "https",
+              "host": "easeverse.netlify.app",
+              "path": "/audition"
+            },
+            {
+              "scheme": "https",
+              "host": "easeverse.netlify.app",
+              "pathPrefix": "/audition/"
             }
           ]
         }
@@ -86,7 +97,6 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "EaseVerse uses the microphone to turn your voice into lyrics.",
           "speechRecognitionPermission": "EaseVerse uses speech recognition to transcribe your singing and speaking into lyrics."
         }
       ],
@@ -101,9 +111,16 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Velg et profilbilde til samarbeidet i Sound Room.",
-          "cameraPermission": false,
-          "microphonePermission": "EaseVerse uses your microphone only when you start recording a take."
+          "photosPermission": "Velg et profilbilde eller en auditionvideo du vil bruke i EaseVerse.",
+          "cameraPermission": "Bruk kameraet til å spille inn en audition når du velger opptak."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Bruk kameraet til å spille inn en audition når du velger opptak.",
+          "recordAudioAndroid": true,
+          "barcodeScannerEnabled": false
         }
       ]
     ],

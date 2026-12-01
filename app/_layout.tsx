@@ -51,6 +51,8 @@ function RootLayoutNav() {
           animation: "slide_from_bottom",
         }}
       />
+      <Stack.Screen name="audition/index" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="audition/[id]" options={{headerShown:false, presentation:"card", animation:"slide_from_right"}} />
       <Stack.Screen name="warmup-session" options={{headerShown:false,presentation:"card",animation:"slide_from_bottom"}} />
       <Stack.Screen
         name="warmup"

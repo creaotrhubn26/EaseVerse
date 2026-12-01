@@ -91,11 +91,10 @@ function hzToNote(hz: number): { note: string; cents: number } {
   return { note: `${name}${octave}`, cents };
 }
 
-export function usePitchDetection(enabled: boolean): PitchReading {
+export function usePitchDetection(enabled: boolean, stream: MediaStream | null): PitchReading {
   const [reading, setReading] = useState<PitchReading>(SILENT);
   const animFrameRef = useRef<number | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const bufferRef = useRef<Float32Array | null>(null);
   const lastTickRef = useRef(0);
@@ -103,17 +102,12 @@ export function usePitchDetection(enabled: boolean): PitchReading {
   useEffect(() => {
     if (!enabled) return;
     if (Platform.OS !== 'web') return;
-    if (typeof window === 'undefined' || !navigator.mediaDevices?.getUserMedia) return;
+    if (typeof window === 'undefined' || !stream) return;
 
     let cancelled = false;
 
-    const start = async () => {
+    const start = () => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
         const AudioCtor =
           (window as Window & { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext })
             .AudioContext ||
@@ -125,7 +119,6 @@ export function usePitchDetection(enabled: boolean): PitchReading {
         analyser.fftSize = 2048;
         source.connect(analyser);
 
-        streamRef.current = stream;
         ctxRef.current = ctx;
         analyserRef.current = analyser;
         bufferRef.current = new Float32Array(analyser.fftSize);
@@ -166,14 +159,12 @@ export function usePitchDetection(enabled: boolean): PitchReading {
       } catch {
         // Ignore.
       }
-      streamRef.current?.getTracks().forEach((t) => t.stop());
       ctxRef.current = null;
-      streamRef.current = null;
       analyserRef.current = null;
       bufferRef.current = null;
       setReading(SILENT);
     };
-  }, [enabled]);
+  }, [enabled, stream]);
 
   return reading;
 }

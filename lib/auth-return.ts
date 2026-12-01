@@ -17,6 +17,14 @@ export function safeCreatorHubAuthNextPath(value: unknown): string | null {
     if (parsed.origin !== EASEVERSE_INTERNAL_ORIGIN) {
       return null;
     }
+    if (parsed.pathname === '/audition' || parsed.pathname === '/audition/') return '/audition';
+    if (/^\/audition\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(parsed.pathname)) {
+      const ids = parsed.searchParams.getAll('projectId');
+      if (ids.length !== 1 || !/^[a-z0-9_-]{1,160}$/i.test(ids[0])) return null;
+      const capture = parsed.searchParams.getAll('capture');
+      const record = capture.length === 1 && capture[0] === '1';
+      return parsed.pathname + '?projectId=' + encodeURIComponent(ids[0]) + (record ? '&capture=1' : '');
+    }
     if (parsed.pathname === '/sing') return '/';
     if (['/', '/lyrics', '/sessions', '/profile', '/projects', '/warmup', '/easepocket', '/mindfulness', '/pro-tools', '/companion', '/admin'].includes(parsed.pathname)) return parsed.pathname;
     if (/^\/(?:session(?:\/live)?|session-review|practice|projects|comp)\/[A-Za-z0-9_-]{1,160}$/.test(parsed.pathname)) return parsed.pathname;

@@ -1,63 +1,238 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import Colors from '@/constants/colors';
-import RecordButton from './RecordButton';
-import VUMeter from './VUMeter';
-import QualityPill from './QualityPill';
-import type { SignalQuality } from '@/lib/types';
+import React from "react";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import RecordButton, { recorderColors as color } from "./RecordButton";
+import VUMeter from "./VUMeter";
+import QualityPill from "./QualityPill";
+import type { SignalQuality } from "@/lib/types";
 
 type Props = {
-  isRecording: boolean; isPaused: boolean; busy: boolean; countIn: number | null;
-  state: string; time: string; feedback?: string | null; quality: SignalQuality;
-  level: number; markerCount: number; onRecord: () => void; onStop: () => void;
-  onMarker: () => void; onRestart: () => void; onPractice: () => void;
+  isRecording: boolean;
+  isPaused: boolean;
+  busy: boolean;
+  countIn: number | null;
+  state: string;
+  time: string;
+  feedback?: string | null;
+  quality: SignalQuality;
+  level: number;
+  markerCount: number;
+  onRecord: () => void;
+  onStop: () => void;
+  onMarker: () => void;
+  onRestart: () => void;
+  onPractice: () => void;
 };
 
 export function SingTransport(props: Props) {
-  const { isRecording, isPaused, busy, countIn, feedback } = props;
-  return <View testID="sing-transport" style={s.panel}>
-    <View style={s.header} testID="sing-recording-status">
-      <Text accessibilityRole="header" style={s.title}>Opptak</Text>
-      <View style={[s.dot, isRecording && !isPaused && s.live]} />
-      <Text style={s.state} accessibilityLiveRegion="polite">{props.state}</Text>
-      <Text style={s.time}>{props.time}</Text>
+  const { isRecording, isPaused, busy, countIn } = props;
+  const { height } = useWindowDimensions();
+  const mode = isRecording ? "stop" : countIn !== null ? "cancel" : "record";
+  const live = isRecording && !isPaused;
+  const recordOrPause = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    props.onRecord();
+  };
+
+  return (
+    <View testID="sing-transport" style={s.panel}>
+      <View style={s.header} testID="sing-recording-status">
+        <View style={[s.dot, live && s.live]} />
+        <Text
+          accessibilityRole="header"
+          accessibilityLiveRegion="polite"
+          style={s.state}
+        >
+          {props.state}
+        </Text>
+        {live && (
+          <View style={s.meter}>
+            <VUMeter isActive audioLevel={props.level} barCount={10} />
+            <QualityPill quality={props.quality} />
+          </View>
+        )}
+        <Text style={s.time}>{props.time}</Text>
+      </View>
+      <View style={s.actions}>
+        <Control
+          icon={isPaused ? "play-outline" : "pause-outline"}
+          title={isPaused ? "Fortsett" : "Pause"}
+          label={isPaused ? "Fortsett opptak" : "Sett opptak på pause"}
+          disabled={!isRecording || busy}
+          onPress={recordOrPause}
+        />
+        <RecordButton
+          mode={mode}
+          label={
+            mode === "stop"
+              ? "Stopp opptak"
+              : mode === "cancel"
+              ? "Avbryt"
+              : "Ta opp"
+          }
+          accessibilityLabel={
+            mode === "stop"
+              ? "Stopp"
+              : mode === "cancel"
+              ? "Avbryt inntelling"
+              : "Ta opp"
+          }
+          compact={height < 670}
+          testID={mode === "stop" ? "stop-button" : "record-button"}
+          disabled={busy && countIn === null}
+          onPress={mode === "stop" ? props.onStop : recordOrPause}
+        />
+        <Control
+          icon="flag-outline"
+          title={props.markerCount ? "Markør · " + props.markerCount : "Markør"}
+          label="Legg til markør"
+          disabled={!live || busy}
+          onPress={props.onMarker}
+        />
+      </View>
+      {isRecording && (
+        <View style={s.extraActions}>
+          <Control
+            compact
+            icon="refresh"
+            title="Start på nytt"
+            label="Start opptaket på nytt"
+            id="restart-button"
+            onPress={props.onRestart}
+            disabled={busy}
+          />
+          <Control
+            compact
+            icon="repeat"
+            title="Øv på delen"
+            label="Øv på denne delen"
+            id="practice-from-recording-button"
+            onPress={props.onPractice}
+            disabled={busy}
+          />
+        </View>
+      )}
+      {props.feedback && (
+        <Text style={s.hint} accessibilityLiveRegion="polite">
+          {props.feedback}
+        </Text>
+      )}
     </View>
-    <View style={s.actions}>
-      <RecordButton isRecording={isRecording} isPaused={isPaused} disabled={busy && countIn === null} countIn={countIn} onPress={props.onRecord} />
-      <Control icon="square-outline" title="Stopp" id="stop-button" disabled={!isRecording} onPress={props.onStop} />
-      <Control icon="flag-outline" title={props.markerCount ? 'Markør · ' + props.markerCount : 'Markør'} label="Legg til markør" disabled={!isRecording || isPaused} onPress={props.onMarker}/>
-      {isRecording && <>
-        <Control icon="refresh" label="Start opptaket på nytt" id="restart-button" onPress={props.onRestart}/>
-        <Control icon="repeat" label="Øv på denne delen" id="practice-from-recording-button" onPress={props.onPractice}/>
-      </>}
-    </View>
-    {isRecording && !isPaused && <View style={s.meter}><VUMeter isActive audioLevel={props.level} barCount={16}/><QualityPill quality={props.quality}/></View>}
-    {feedback ? <Text style={s.hint} accessibilityLiveRegion="polite">{feedback}</Text> : null}
-  </View>;
+  );
 }
 
-function Control({ icon, title, label, id, disabled, onPress }: {
-  icon: React.ComponentProps<typeof Ionicons>['name']; title?: string; label?: string; id?: string;
-  disabled?: boolean; onPress: () => void;
+function Control({
+  icon,
+  title,
+  label,
+  id,
+  disabled,
+  compact,
+  onPress,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  title: string;
+  label: string;
+  id?: string;
+  disabled?: boolean;
+  compact?: boolean;
+  onPress: () => void;
 }) {
-  return <Pressable testID={id} accessibilityRole="button" accessibilityLabel={label ?? title}
-    accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [s.control, (disabled || pressed) && { opacity: disabled ? 0.45 : 0.75 }]}>
-    <Ionicons aria-hidden name={icon} size={17} color={Colors.textPrimary}/>{title && <Text style={s.label}>{title}</Text>}</Pressable>;
+  return (
+    <Pressable
+      testID={id}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        s.control,
+        compact && s.compactControl,
+        disabled && s.disabled,
+        pressed && s.pressed,
+      ]}
+    >
+      <Ionicons
+        aria-hidden
+        name={icon}
+        size={compact ? 17 : 24}
+        color={color.orange}
+      />
+      <Text maxFontSizeMultiplier={1.35} style={s.controlLabel}>
+        {title}
+      </Text>
+    </Pressable>
+  );
 }
 
 const s = StyleSheet.create({
-  panel: { borderRadius: 13, borderColor: '#493b35', borderWidth: 1, backgroundColor: '#221e20', paddingHorizontal: 14, paddingVertical: 11, gap: 8 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  title: { fontSize: 18, fontFamily: 'Inter_600SemiBold', color: Colors.textPrimary, marginRight: 4 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.textTertiary },
-  live: { backgroundColor: Colors.gradientMid },
-  state: { flex: 1, color: Colors.textSecondary, fontSize: 12 },
-  time: { color: Colors.textPrimary, fontFamily: 'Inter_600SemiBold', fontVariant: ['tabular-nums'], fontSize: 18 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  control: { minHeight: 45, minWidth: 44, paddingHorizontal: 9, borderRadius: 8, borderWidth: 1, borderColor: '#514747', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
-  label: { fontSize: 12, color: Colors.textPrimary, fontFamily: 'Inter_600SemiBold' },
-  meter: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  hint: { fontSize: 12, lineHeight: 17, color: Colors.textSecondary },
+  panel: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.frame,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  header: {
+    minHeight: 33,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    borderBottomColor: color.border,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: color.muted },
+  live: { backgroundColor: color.red },
+  state: {
+    flex: 1,
+    color: color.text,
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  time: {
+    color: color.text,
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+    fontVariant: ["tabular-nums"],
+  },
+  meter: { alignItems: "center", flexDirection: "row", gap: 5 },
+  actions: {
+    minHeight: 79,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 4,
+  },
+  control: {
+    flex: 1,
+    minWidth: 44,
+    minHeight: 44,
+    gap: 3,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  controlLabel: {
+    color: color.muted,
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
+    textAlign: "center",
+  },
+  extraActions: {
+    flexDirection: "row",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.border,
+  },
+  compactControl: { flexDirection: "row", gap: 7 },
+  hint: { color: color.muted, fontSize: 12, paddingVertical: 3 },
+  disabled: { opacity: 0.45 },
+  pressed: { opacity: 0.75 },
 });

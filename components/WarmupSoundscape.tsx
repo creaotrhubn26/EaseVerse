@@ -23,7 +23,7 @@ export function WarmupSoundscape({ children }: { children: React.ReactNode }) {
     { downloadFirst: true }
   );
   const status = useAudioPlayerStatus(player);
-  const [volume, setVolume] = useState(0.18);
+  const [volumePercent, setVolumePercent] = useState(18);
   const [guidance, setGuidance] = useState<"off" | "voice" | "music">("off");
   const [error, setError] = useState("");
   const activeRequest = useRef(0);
@@ -37,9 +37,10 @@ export function WarmupSoundscape({ children }: { children: React.ReactNode }) {
   }, [player]);
   useEffect(() => {
     player.loop = true;
+    const volume = volumePercent / 100;
     player.volume =
       guidance === "music" ? 0 : guidance === "voice" ? volume * 0.3 : volume;
-  }, [player, volume, guidance]);
+  }, [player, volumePercent, guidance]);
   useFocusEffect(
     useCallback(
       () => () => {
@@ -123,22 +124,22 @@ export function WarmupSoundscape({ children }: { children: React.ReactNode }) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Senk musikkvolum"
-            accessibilityState={{ disabled: volume <= 0 }}
-            disabled={volume <= 0}
-            onPress={() => setVolume((v) => Math.max(0, v - 0.05))}
+            accessibilityState={{ disabled: volumePercent === 0 }}
+            disabled={volumePercent === 0}
+            onPress={() => setVolumePercent((v) => Math.max(0, v - 5))}
             style={({ pressed }) => [styles.small, pressed && styles.pressed]}
           >
             <Ionicons name="remove" size={18} color={Colors.textPrimary} />
           </Pressable>
           <Text accessibilityLiveRegion="polite" style={styles.value}>
-            {Math.round(volume * 100)} %
+            {volumePercent} %
           </Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Øk musikkvolum"
-            accessibilityState={{ disabled: volume >= 0.4 }}
-            disabled={volume >= 0.4}
-            onPress={() => setVolume((v) => Math.min(0.4, v + 0.05))}
+            accessibilityState={{ disabled: volumePercent === 40 }}
+            disabled={volumePercent === 40}
+            onPress={() => setVolumePercent((v) => Math.min(40, v + 5))}
             style={({ pressed }) => [styles.small, pressed && styles.pressed]}
           >
             <Ionicons name="add" size={18} color={Colors.textPrimary} />

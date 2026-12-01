@@ -28,7 +28,7 @@ export function StudioScreen({ children, account, screenPath }: Props & { accoun
   const focused = useIsFocused();
   const currentPath = usePathname();
   const path = screenPath ?? currentPath;
-  const params = useGlobalSearchParams<{ projectId?: string; takeId?: string }>();
+  const params = useGlobalSearchParams<{ projectId?: string; takeId?: string; capture?: string }>();
 
   if (loading || !auth.isLoaded) {
     return (
@@ -45,6 +45,7 @@ export function StudioScreen({ children, account, screenPath }: Props & { accoun
     const query = new URLSearchParams();
     if (typeof params.projectId === 'string') query.set('projectId', params.projectId);
     if (typeof params.takeId === 'string') query.set('takeId', params.takeId);
+    if (params.capture === '1') query.set('capture', '1');
     const search = query.toString();
     const next = safeCreatorHubAuthNextPath(path + (search ? '?' + search : '')) ?? '/';
     return <Redirect href={{ pathname: '/(auth)/sign-in', params: { next } }} />;
